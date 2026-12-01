@@ -1,6 +1,10 @@
 {
   "name": "enhancedgv",
   "version": "0.21.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Featherwolf/EnhancedGV.git"
+  },
   "description": "Decky plugin that shows Steam store content (media, description, reviews, Deck compatibility, update history) on the library game page.",
   "type": "module",
   "scripts": {
