@@ -2,6 +2,8 @@
 
 *Enhanced Game View — brings the Steam store page onto your library game-detail page.*
 
+<a href="https://ko-fi.com/feather_wolf"><img alt="Support EnhancedGV on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20EnhancedGV-FF5E5B?logo=kofi&logoColor=white"></a>
+
 A [Decky Loader](https://decky.xyz/) plugin for SteamOS / Steam Deck that brings
 the content normally shown on a game's **store page** — trailers, screenshots,
 description, features, reviews, Steam Deck compatibility and update history —
@@ -414,6 +416,16 @@ EnhancedGV/
     ├── hooks/               # useAppData, useResolvedGame
     └── components/          # StorePanel, MediaGallery, section components, QAM settings, modals
 ```
+
+## Support EnhancedGV
+
+EnhancedGV is free, open source and built in spare time. If it's useful to you, you can help:
+
+- **[Support it on Ko-fi](https://ko-fi.com/feather_wolf).** Every coffee goes towards more fixes, features and updates.
+- **Star the repo**, so other Steam Deck players can find it.
+- **Report bugs and ideas** under [Issues](https://github.com/Featherwolf/EnhancedGV/issues).
+
+<a href="https://ko-fi.com/feather_wolf"><img alt="Support EnhancedGV on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=kofi&logoColor=white&style=for-the-badge"></a>
 
 ## License
 
