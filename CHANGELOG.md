@@ -11,6 +11,13 @@
   put and a playing trailer keeps playing. The flicker in the rest of the page
   comes from that plugin, and its developer has fixed it in Quick User Switcher
   1.1.0.
+- **Pressing down as a game page opens no longer skips the store panel.** A
+  press made before the panel appeared took the cursor past it to the Activity
+  tab, and when the panel landed that tab was pushed far off screen, so the
+  next press jumped around. The panel now goes in as soon as the page takes
+  input, and a press made just before or as it appears moves the cursor into
+  it. Seen in desktop Big Picture, where Decky didn't tell the plugin that a
+  game page had opened.
 - **A shorter version list.** Install another version now shows the installed
   version, the one before it, and the newest stable and beta. The rest are
   behind Show more versions.

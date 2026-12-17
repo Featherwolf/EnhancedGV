@@ -8,13 +8,7 @@ import { captureNavFromElement, isCaptureLive, appidFromElement } from "./navBri
 import type { NavCapture } from "./navBridge";
 import { prefetchAppData, warmSettings } from "./hooks/useAppData";
 import { getGameIdentity } from "./identity";
-import {
-  armEarlyNav,
-  stopEarlyNav,
-  resetEarlyNavPage,
-  consumeSlotCrossing,
-} from "./earlyNav";
-import { focusFirstStop } from "./focus";
+import { watchEarlyNav, stopEarlyNav, replaySlotCrossing } from "./earlyNav";
 import { reattachHost, watchHostDetach } from "./hostReattach";
 import {
   setDiag,
@@ -156,6 +150,12 @@ function notify(): boolean {
 // starts a short RETRY BURST instead: densely at first, then tapering, stopping
 // the moment a listener reports it is settled. Every attempt still runs off the
 // render stack, so the coexistence guarantee above is unchanged.
+//
+// Decky does not always call the route patch when a game page opens (in desktop
+// Big Picture it called ours only once, at plugin load), which left the panel to
+// the 2s heartbeat. So a focus move onto an app page that has no panel yet
+// starts the same burst: Steam focuses the Play button as soon as the page takes
+// input, which is exactly when the panel needs to be there.
 const RETRY_MS = [0, 16, 40, 80, 140, 220, 340, 500, 750, 1100, 1600];
 // How long a host dropped by a page rebuild waits, panel still mounted, for the
 // rebuilt page to be laid out before it is torn down (see hostReattach.ts).
@@ -236,6 +236,19 @@ function RestorePortalHost() {
   useEffect(() => {
     stashPanelDoc(probeRef.current?.ownerDocument);
     let disposed = false;
+    // Set when a host is placed on a page; the first settled sync after that
+    // hands it to earlyNav, which replays a D-pad press across its slot.
+    let replayDue = false;
+
+    // A focus move onto an app page whose panel is missing (or still sits on a
+    // left-behind, hidden copy of the page) starts the resync burst.
+    const onFocusMove = () => {
+      const id = appidFromLocation();
+      if (id != null && (id !== appid.current || !host.current?.offsetParent)) {
+        prefetchForRoute();
+        scheduleNotify();
+      }
+    };
 
     const detach = () => {
       unwatch.current?.();
@@ -270,6 +283,7 @@ function RestorePortalHost() {
       if (disposed || unloaded) return true;
       const doc = probeRef.current?.ownerDocument ?? getPanelDoc();
       if (!doc) return false;
+      watchEarlyNav(doc, onFocusMove);
       const target = findVisibleContainer(doc);
       if (!target && appidFromLocation() != null && layoutClassMissing()) {
         markInjectMiss(LAYOUT_MISSING);
@@ -294,8 +308,6 @@ function RestorePortalHost() {
           force();
         }
         if (currentAppid != null) currentAppid = null;
-        // Left the app page: the next visit (even to the same game) arms afresh.
-        if (appidFromLocation() == null) resetEarlyNavPage();
         // On an app page the container appears a beat after the route renders,
         // so "not found yet" is only settled once we are off the route.
         return appidFromLocation() == null;
@@ -338,6 +350,7 @@ function RestorePortalHost() {
         appid.current = id;
         cap.current = null;
         changed = true;
+        replayDue = true;
         markInjectApply();
         setDiag({
           path: "portal",
@@ -376,15 +389,15 @@ function RestorePortalHost() {
       // register at route level and be unreachable by the D-pad).
       const settled = !!host.current?.isConnected && !!cap.current;
       // The user may already have pressed Down (or flicked the stick) past the
-      // still-empty slot while we were attaching. Now that the panel is in the
-      // page AND reachable, replay that move into it — its loading placeholder
+      // still-empty slot while we were attaching, or do so before the panel has
+      // rendered into the host. Now that the panel is in the page AND reachable,
+      // replay that move into it — its loading placeholder
       // is a focus stop — so the press scrolls into the section instead of
       // skipping it. One-shot and grace-windowed (see earlyNav).
-      if (settled && consumeSlotCrossing(host.current)) {
-        const target = host.current;
-        setTimeout(() => {
-          if (!disposed && !unloaded && target?.isConnected) focusFirstStop(target);
-        }, 0);
+      if (settled && replayDue) {
+        replayDue = false;
+        const target = host.current as HTMLElement;
+        replaySlotCrossing(target, () => !disposed && !unloaded && target.isConnected);
       }
       return settled;
     };
@@ -458,17 +471,8 @@ export function patchLibraryApp() {
   return routerHook.addPatch(ROUTE, (tree: AnyEl) => {
     try {
       markRouteRender();
-      // Both are cheap and side-effect-free on Steam's tree: start the store
-      // fetch, and begin remembering focus moves so a D-pad press made before
-      // the panel lands can be replayed into it.
+      // Cheap and side-effect-free on Steam's tree: start the store fetch.
       prefetchForRoute();
-      const routeId = appidFromLocation();
-      if (routeId != null) {
-        armEarlyNav(
-          getPanelDoc() ?? (typeof document !== "undefined" ? document : null),
-          String(routeId)
-        );
-      }
       scheduleNotify();
     } catch {
       /* ignore */
