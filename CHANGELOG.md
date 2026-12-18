@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.21.2
+
+- **Every connection checks the server's certificate.** Two rare paths used
+  to skip the check: Test trailer connectivity in Quick Access retried a
+  failed check without it, and a device where Python couldn't set up its
+  default security would have loaded store content unchecked. Neither sent
+  your IGDB credentials or anything else private. A failed check now shows as
+  an error. Plugin audits flagged this code, and DeckyHub showed it as "Skips
+  HTTPS checks".
+
 ## v0.21.1
 
 - **The store panel holds steady when another plugin rebuilds the game page.**

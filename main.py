@@ -213,9 +213,13 @@ HASHEOUS_MAX_COMPANIES = 4
 # --------------------------------------------------------------------------- #
 # The Decky-bundled Python on SteamOS often lacks a usable CA bundle, so HTTPS
 # verification fails ("CERTIFICATE_VERIFY_FAILED: unable to get local issuer").
-# Build a context from a system CA bundle if we can find one; otherwise fall back
-# to an UNVERIFIED context. This is acceptable here: every request is a GET to a
-# public, read-only Steam store/news endpoint — no credentials or private data.
+# Build a context from a system CA bundle if we can find one, else Python's
+# default. Every request verifies certificates, with no unverified fallback: an
+# attacker who can make the certificate check fail is exactly the attacker who
+# then gets to choose the HTML the sanitizer sees, the URLs the panel opens, the
+# release JSON the updater trusts and where credentials go. A device with no
+# usable CA bundle gets certificate errors, not unverified content.
+# scripts/check_tls_verified.py holds this.
 _CA_CANDIDATES = [
     "/etc/ssl/certs/ca-certificates.crt",   # SteamOS / Debian / Arch
     "/etc/pki/tls/certs/ca-bundle.crt",     # Fedora / RHEL
@@ -233,18 +237,12 @@ def _build_ssl_context() -> ssl.SSLContext:
     try:
         return ssl.create_default_context()
     except Exception:
-        # Last resort so public, unauthenticated content still loads. Callers
-        # that send credentials must consult _ssl_verifies() and refuse.
-        return ssl._create_unverified_context()
+        # Fail closed: a context that verifies but trusts no CA, so every HTTPS
+        # request fails its certificate check instead of loading unverified.
+        return ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
 _SSL_CTX = _build_ssl_context()
-# Kept ONLY for the trailer byte-probe diagnostic, which reads public CDN bytes
-# and carries nothing. Every content path verifies: an attacker who can make the
-# certificate check fail is exactly the attacker who then gets to choose the
-# HTML the sanitizer sees, the URLs the panel opens and the release JSON the
-# updater trusts. An automatic downgrade handed all of that away for free.
-_SSL_UNVERIFIED = ssl._create_unverified_context()
 
 # Ceiling on any JSON body we will buffer. The store and provider payloads are
 # tens of KB; anything near this is a hostile or broken upstream.
@@ -291,9 +289,10 @@ _IGDB_OPENER = urllib.request.build_opener(
 def _ssl_verifies(ctx: ssl.SSLContext = None) -> bool:
     """Whether a context actually validates certificates.
 
-    _build_ssl_context can degrade to an unverified context, and both variants
-    are the same CLASS — so `type(ctx).__name__` (what the startup log used to
-    print) cannot tell them apart. verify_mode/check_hostname can.
+    _build_ssl_context never builds an unverified context any more; credential
+    and update paths still check, so a future one cannot quietly reach them.
+    `type(ctx).__name__` (what the startup log used to print) cannot tell the
+    two apart; verify_mode/check_hostname can.
     """
     ctx = _SSL_CTX if ctx is None else ctx
     try:
@@ -1167,9 +1166,10 @@ _GITHUB_HOSTS = frozenset((
 def _plain_url(u) -> str:
     """u, stripped, or "" if it holds a backslash, whitespace or a control
     character. urlsplit reads "\\" as an ordinary character (part of the
-    userinfo or host), while browsers, CEF included, read it as "/". So
-    https://evil.example\\@github.com/ passes a host check here and loads
-    evil.example there. A real URL never needs any of these unencoded."""
+    userinfo or host), while browsers, CEF included, read it as "/". So a URL
+    that puts another host, then a backslash, before "@github.com/" passes a
+    host check here and loads that other host there. A real URL never needs any
+    of these unencoded."""
     s = str(u or "").strip()
     if "\\" in s or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in s):
         return ""
@@ -4247,18 +4247,9 @@ class Plugin:
             )
             t0 = time.time()
             try:
-                try:
-                    resp = urllib.request.urlopen(req, timeout=12, context=_SSL_CTX)
-                except urllib.error.URLError as exc:
-                    # Only a CERTIFICATE failure justifies dropping verification,
-                    # and only here because this probe reads public CDN bytes and
-                    # carries no credentials. A refused connection or DNS failure
-                    # must surface as itself, not be retried unverified.
-                    reason = getattr(exc, "reason", exc)
-                    if not (isinstance(reason, ssl.SSLError)
-                            or "CERTIFICATE_VERIFY_FAILED" in str(exc)):
-                        raise
-                    resp = urllib.request.urlopen(req, timeout=12, context=_SSL_UNVERIFIED)
+                # Verified like every other request: a certificate failure is
+                # reported as itself, which is what this probe is for.
+                resp = urllib.request.urlopen(req, timeout=12, context=_SSL_CTX)
                 with resp:
                     data = resp.read(65536)
                     return {
