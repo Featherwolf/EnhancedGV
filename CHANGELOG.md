@@ -9,7 +9,8 @@
   anywhere.
 - **A suggestion on the home screen (optional).** Turn on **Suggest a game on
   the home screen** in Quick Access, and the home row starts with a well-reviewed
-  game you own but have never played. It says why: "Because you played Hades II".
+  game you own but have never played. It says what it is and why: "Suggested
+  because you played Hades II".
   There's a new one each day, and **Show another** in Quick Access moves on to
   the next. It's off by default, because it's the one feature that changes
   what Steam itself draws.

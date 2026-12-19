@@ -212,7 +212,8 @@ export const en = {
   "similar.neverPlayed": "never played",
   "similar.hours": "{hours} h played",
   "similar.underHour": "under an hour played",
-  "home.because": "Because you played {name}",
+  "home.because": "Suggested because you played {name}",
+  "home.heading": "Suggested for you",
 
   // Description section
   "description.none": "No description available.",

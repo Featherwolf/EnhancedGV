@@ -2,7 +2,9 @@
 //
 // Steam's home row draws a plain list of app ids. With the card on, the pick's id
 // goes first in that list, so Steam draws it like any other game (art, backdrop,
-// focus, Play/Install) and the row's own label slot carries the reason.
+// focus, Play/Install). So that it doesn't pass for a recent game, the row's own
+// label slot says it is a suggestion and why, and the row's "Recent Games" heading
+// reads "Suggested for you" while the card has focus.
 //
 // This is the ONE place EnhancedGV changes what Steam renders, so it is fenced:
 //
@@ -12,7 +14,7 @@
 //   * Steam's elements are copied, never mutated, and any error falls back to
 //     exactly what Steam returned;
 //   * the game page, where other plugins patch too, is not involved.
-import { cloneElement, useEffect, useMemo, useReducer } from "react";
+import { cloneElement, useCallback, useEffect, useMemo, useReducer } from "react";
 import type { ReactElement } from "react";
 import { currentPick, homePickOn, onPickChange, refreshPick } from "./homePick";
 import { rowWithPick } from "./similarCore";
@@ -26,6 +28,9 @@ const MAX_TRIES = 5;
 // Steam's component that builds the row, once found and wrapped.
 let owner: AnyObj = null;
 let tries = 0;
+// The app focused in the row, and who redraws when that changes.
+let focused = 0;
+const focusListeners = new Set<() => void>();
 
 const isRow = (p: AnyObj): boolean =>
   Array.isArray(p?.games) && "onItemFocus" in p && "showFeaturedItem" in p && !("name" in p);
@@ -77,18 +82,27 @@ function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
     const timer = setTimeout(refreshPick, 600);
     return () => clearTimeout(timer);
   }, [row]);
+  const tell = el.props.onItemFocus;
+  const onItemFocus = useCallback(
+    (appid: number, ...rest: unknown[]) => {
+      focused = appid;
+      focusListeners.forEach((l) => l());
+      return tell?.(appid, ...rest);
+    },
+    [tell],
+  );
   const pick = currentPick();
   const id = pick?.game.id;
   const games = useMemo(
     () => (id ? rowWithPick(el.props.games, id) : el.props.games),
     [el.props.games, id],
   );
-  const props = { ...el.props, games };
+  const props = row ? { ...el.props, games, onItemFocus } : { ...el.props, games };
   const Type = el.type as AnyObj;
   // The row's component only passes its props on to Steam's carousel, which has
   // the label slot. Called in place to reach that; anything else is left as is.
   if (!row || typeof Type !== "function" || Type.prototype?.isReactComponent) {
-    return cloneElement(el, { games });
+    return cloneElement(el, props);
   }
   const carousel = Type(props);
   if (!pick || !carousel?.props || carousel.props.fnGetLabel) return carousel;
@@ -99,6 +113,28 @@ function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
   });
 }
 
+// The row's heading, "Recent Games" in the client's language: the first thing in
+// it is an element holding that text.
+const isHeading = (el: AnyObj): boolean =>
+  Array.isArray(el?.props?.children) && typeof el.props.children[0]?.props?.children === "string";
+
+function Heading({ el }: { el: ReactElement<AnyObj> }) {
+  const { t } = useTranslation();
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    const off = onPickChange(redraw);
+    focusListeners.add(redraw);
+    return () => {
+      off();
+      focusListeners.delete(redraw);
+    };
+  }, []);
+  const id = currentPick()?.game.id;
+  if (!id || id !== focused) return el;
+  const [text, ...rest] = el.props.children;
+  return cloneElement(el, undefined, cloneElement(text, undefined, t("home.heading")), ...rest);
+}
+
 // A copy of what Steam's row component returned, with the row and its backdrop
 // handed to WithPick; `el` itself when neither is inside.
 function adopt(el: AnyObj, depth = 0): AnyObj {
@@ -107,7 +143,10 @@ function adopt(el: AnyObj, depth = 0): AnyObj {
   if (isBackdrop(el.props)) return <WithPick key="enhancedgv-backdrop" el={el} row={false} />;
   const kids = el.props.children;
   const before = Array.isArray(kids) ? kids : [kids];
-  const after = before.map((k: AnyObj) => adopt(k, depth + 1));
+  const hasRow = before.some((k: AnyObj) => isRow(k?.props));
+  const after = before.map((k: AnyObj) =>
+    hasRow && isHeading(k) ? <Heading key="enhancedgv-heading" el={k} /> : adopt(k, depth + 1),
+  );
   return after.some((k, i) => k !== before[i]) ? cloneElement(el, undefined, ...after) : el;
 }
 

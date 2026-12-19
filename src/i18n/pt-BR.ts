@@ -200,7 +200,8 @@ export const ptBR: Record<TranslationKey, string> = {
   "similar.neverPlayed": "nunca jogado",
   "similar.hours": "{hours} h jogadas",
   "similar.underHour": "menos de uma hora jogada",
-  "home.because": "Porque você jogou {name}",
+  "home.because": "Sugerido porque você jogou {name}",
+  "home.heading": "Sugerido para você",
 
   "description.none": "Nenhuma descrição disponível.",
 
