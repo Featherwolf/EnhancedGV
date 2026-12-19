@@ -1,4 +1,4 @@
-// The home screen's suggestion card (optional, off by default).
+// The home screen's suggestion card (on unless the user turns it off).
 //
 // Steam's home row draws a plain list of app ids. With the card on, the pick's id
 // goes first in that list, so Steam draws it like any other game (art, backdrop,
@@ -8,7 +8,7 @@
 //
 // This is the ONE place EnhancedGV changes what Steam renders, so it is fenced:
 //
-//   * nothing is looked for or touched unless the user turned the card on;
+//   * with the card turned off, nothing is looked for or touched;
 //   * the row is recognised by the shape of its props, not by class names, and
 //     if that shape isn't there Steam's home is left alone;
 //   * Steam's elements are copied, never mutated, and any error falls back to

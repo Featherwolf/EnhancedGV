@@ -5,7 +5,7 @@
     "type": "git",
     "url": "git+https://github.com/Featherwolf/EnhancedGV.git"
   },
-  "description": "Decky plugin that shows Steam store content (media, description, reviews, Deck compatibility, update history) on the library game page.",
+  "description": "Decky plugin that helps you pick your next game from your own library: home screen suggestions, similar games you own, and Steam store trailers, descriptions and reviews on each library page.",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
