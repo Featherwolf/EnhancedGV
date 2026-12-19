@@ -135,6 +135,12 @@ jobs:
       - name: Check similar games, the home suggestion and section order
         run: node scripts/check_similar.mjs
 
+      # Decky leaves the replaced version's Quick Access panel open after an update.
+      # What puts the new one there uses Decky's internals, so it must only ever
+      # touch our own outdated panel, and fail quietly elsewhere.
+      - name: Check the open panel is the new version's after an update
+        run: node scripts/check_update_panel.mjs
+
       - name: Type-check
         run: npx tsc --noEmit
 

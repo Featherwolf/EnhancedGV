@@ -4,28 +4,27 @@
 //
 // Everything here belongs to one Steam account (`owner`). On a shared device,
 // nobody sees a pick made from someone else's library, or moves theirs along.
+import { getHomePick, setHomePick } from "./api";
 import { minutesPlayed, playNextIds, readLibrary } from "./library";
 import { homePicks, nextPick, pickDue } from "./similarCore";
 import type { Pick } from "./similarCore";
 import { steamUser } from "./steamUser";
-import type { PluginSettings } from "./types";
+import type { HomePickState, PluginSettings } from "./types";
 
-// Kept in the Steam client, on the device, one entry per account.
-const storageKey = (): string => `enhancedgv.homePick.${owner}`;
-interface Saved {
-  id?: number; // the suggestion
-  at?: number; // when it was made
-  start?: number; // when the Steam client it was made in started
-  shown?: number[]; // what has been suggested, oldest first
-  hidden?: number[]; // "Don't suggest this game"
-}
 const RETRY_MS = 5 * 60_000; // with nothing to suggest, how often to look again
+const REREAD_MS = 30_000; // without an answer from the backend, when to ask again
 
 let owner = "";
 let on = false;
 let family = false;
 let current: Pick | null = null;
 let triedAt = 0; // when a suggestion was last looked for
+// What `owner` has been suggested so far. The backend keeps it in a file (Steam
+// doesn't keep localStorage across a restart); null until that has been read, and
+// nothing is suggested before then, or every start would begin with the same game.
+let saved: HomePickState | null = null;
+let askedAt = 0;
+let writing: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
 // Later rather than now: a pick can be made while home is being drawn.
 const tell = () => queueMicrotask(() => listeners.forEach((l) => l()));
@@ -34,28 +33,32 @@ const tell = () => queueMicrotask(() => listeners.forEach((l) => l()));
 // Decky restarts the interface), not on waking from sleep or a plugin update.
 const clientStart = (): number => Math.round(window.performance?.timeOrigin ?? 0);
 
-function load(): Saved {
-  try {
-    const s = JSON.parse(window.localStorage.getItem(storageKey()) ?? "{}");
-    return s && typeof s === "object" ? s : {};
-  } catch {
-    return {};
-  }
+function read(): void {
+  const user = owner;
+  askedAt = Date.now();
+  writing
+    .then(() => getHomePick(user))
+    .then((s) => {
+      if (user !== owner || saved) return;
+      saved = s;
+      refreshPick();
+      tell();
+    })
+    .catch(() => {}); // cyclePick asks again
 }
 
-function save(s: Saved): void {
-  try {
-    window.localStorage.setItem(storageKey(), JSON.stringify(s));
-  } catch {
-    /* storage full: it just isn't remembered */
-  }
+function save(s: HomePickState): void {
+  const user = owner;
+  saved = s;
+  // One at a time, so the last one written is the latest.
+  writing = writing.then(() => setHomePick(user, s)).catch(() => {});
 }
 
 /** The suggestion is on for whoever is signed in right now. */
 export const homePickOn = (): boolean => on && !!owner && owner === steamUser();
 export const currentPick = (): Pick | null => (homePickOn() ? current : null);
 /** How many games the user has asked not to be suggested. */
-export const hiddenCount = (): number => (homePickOn() ? (load().hidden ?? []).length : 0);
+export const hiddenCount = (): number => (homePickOn() ? (saved?.hidden ?? []).length : 0);
 
 export function onPickChange(fn: () => void): () => void {
   listeners.add(fn);
@@ -65,8 +68,8 @@ export function onPickChange(fn: () => void): () => void {
 /** Make sure the suggestion is right for now; with `another`, move on from it. */
 export function refreshPick(another = false): void {
   let next: Pick | null = null;
-  if (homePickOn()) {
-    const saved = load();
+  if (homePickOn() && saved) {
+    const was = saved;
     const hidden = saved.hidden ?? [];
     const shown = saved.shown ?? [];
     const now = Date.now();
@@ -76,9 +79,9 @@ export function refreshPick(another = false): void {
     const picks = homePicks(library, now / 1000, playNextIds()).filter(
       (p) => !hidden.includes(p.game.id),
     );
-    const keep = !another && !pickDue(saved, now, clientStart());
-    next = (keep && picks.find((p) => p.game.id === saved.id)) || nextPick(picks, shown);
-    if (next && !(keep && next.game.id === saved.id)) {
+    const keep = !another && !pickDue(was, now, clientStart());
+    next = (keep && picks.find((p) => p.game.id === was.id)) || nextPick(picks, shown);
+    if (next && !(keep && next.game.id === was.id)) {
       const id = next.game.id;
       save({ id, at: now, start: clientStart(), shown: [...shown.filter((x) => x !== id), id], hidden });
     }
@@ -93,14 +96,14 @@ export function refreshPick(another = false): void {
 export function hidePick(): void {
   const id = currentPick()?.game.id;
   if (!id) return;
-  const saved = load();
-  save({ ...saved, hidden: [...(saved.hidden ?? []), id] });
+  save({ ...saved, hidden: [...(saved?.hidden ?? []), id] });
   refreshPick(true);
 }
 
 /** Let every game that was turned down be suggested again. */
 export function unhidePicks(): void {
-  save({ ...load(), hidden: [] });
+  if (!saved) return;
+  save({ ...saved, hidden: [] });
   refreshPick();
   tell();
 }
@@ -111,11 +114,16 @@ export function unhidePicks(): void {
  * changes under them.
  */
 export function cyclePick(busy: boolean): void {
-  if (busy || !homePickOn()) return;
+  if (!homePickOn()) return;
   const now = Date.now();
+  if (!saved) {
+    if (now - askedAt > REREAD_MS) read();
+    return;
+  }
+  if (busy) return;
   if (!current && now - triedAt < RETRY_MS) return;
   const played = !!current && minutesPlayed(current.game.id) > 0;
-  if (!current || played || pickDue(load(), now, clientStart())) refreshPick();
+  if (!current || played || pickDue(saved, now, clientStart())) refreshPick();
 }
 
 /** Follow the settings: called once they load, after each change, and when
@@ -123,10 +131,11 @@ export function cyclePick(busy: boolean): void {
 export function applyHomePickSettings(s: PluginSettings): void {
   const user = steamUser();
   if (owner === user && on === !!s.homePick && family === !!s.familyGames) return;
-  if (owner !== user) current = null;
+  if (owner !== user) current = saved = null;
   owner = user;
   on = !!s.homePick;
   family = !!s.familyGames;
+  if (on && owner && !saved) read();
   refreshPick();
   tell();
 }

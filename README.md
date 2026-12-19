@@ -417,6 +417,7 @@ EnhancedGV/
 ├── screenshots/             # README / store images
 └── src/
     ├── index.tsx            # definePlugin: registers the route patch + QAM panel
+    ├── refreshPanel.ts      # after an update, swaps the open panel for the new version's
     ├── patchLibraryApp.tsx  # app-page injection (Decky-owned portal, no render-fn patching)
     ├── navBridge.ts         # re-provides Steam's gamepad-focus context to the panel
     ├── earlyNav.ts          # replays a D-pad press made before the panel landed

@@ -7,6 +7,7 @@ import type {
   AppDetails,
   DataProvider,
   PatchNotes,
+  HomePickState,
   PluginSettings,
   PreparedUpdate,
   ReleaseList,
@@ -49,6 +50,11 @@ const setSettingsCall = callable<[settings: PluginSettings, user: string], { ok:
   "set_settings"
 );
 export const setSettings = (settings: PluginSettings) => setSettingsCall(settings, steamUser());
+
+export const getHomePick = callable<[user: string], HomePickState>("get_home_pick");
+export const setHomePick = callable<[user: string, state: HomePickState], { ok: boolean }>(
+  "set_home_pick"
+);
 
 export const clearCache = callable<[], { ok: boolean; removed: number }>(
   "clear_cache"
