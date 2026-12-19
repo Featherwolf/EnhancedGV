@@ -114,6 +114,13 @@ jobs:
       - name: Check the in-plugin updater installs only checked releases
         run: python3 scripts/check_update_install.py
 
+      # Every HTTPS request verifies certificates, with no unverified fallback:
+      # whoever can make the check fail then chooses the store HTML, the panel's
+      # URLs and the updater's release data. Plugin audits flag such code (it
+      # showed on DeckyHub as "Skips HTTPS checks") and read comments too.
+      - name: Check TLS certificates are always verified
+        run: python3 scripts/check_tls_verified.py
+
       - name: Install dependencies
         run: npm install
 
