@@ -8,6 +8,7 @@ type AnyObj = any;
 
 const APP_TYPE_GAME = 1;
 const DECK_UNSUPPORTED = 1;
+const DECK_VERIFIED = 3;
 
 const stores = () =>
   window as unknown as { appStore?: AnyObj; collectionStore?: AnyObj; playNextStore?: AnyObj };
@@ -16,7 +17,9 @@ const stores = () =>
 export function readLibrary(family: boolean): LibGame[] {
   const games: LibGame[] = [];
   try {
-    const { appStore, collectionStore } = stores();
+    const { appStore, collectionStore, playNextStore } = stores();
+    // Dismissed from Steam's own Play Next suggestions: not wanted here either.
+    const turnedDown = new Set(playNextStore?.m_rgLocalIgnoredAppIDs ?? []);
     // Asked as one list: asking about each game in turn took 200 times longer.
     const hidden = new Set(
       (collectionStore?.GetCollection?.("hidden")?.allApps ?? []).map((a: AnyObj) => a.appid),
@@ -31,13 +34,25 @@ export function readLibrary(family: boolean): LibGame[] {
         minutes: a.minutes_playtime_forever ?? 0,
         lastPlayed: a.rt_last_time_played ?? 0,
         reviewPct: a.review_percentage_with_bombs ?? 0,
-        suggestible: !a.vr_only && a.steam_deck_compat_category !== DECK_UNSUPPORTED,
+        installed: !!a.local_per_client_data?.installed,
+        deckVerified: a.steam_deck_compat_category === DECK_VERIFIED,
+        suggestible:
+          !a.vr_only && a.steam_deck_compat_category !== DECK_UNSUPPORTED && !turnedDown.has(a.appid),
       });
     }
   } catch {
     /* Steam's stores changed shape: no suggestions */
   }
   return games;
+}
+
+/** Minutes played, as Steam counts them now. */
+export function minutesPlayed(appid: number): number {
+  try {
+    return stores().appStore?.GetAppOverviewByAppID?.(appid)?.minutes_playtime_forever ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** One library game's store tags, strongest first; [] when Steam has none. */

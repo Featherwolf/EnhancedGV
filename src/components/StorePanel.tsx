@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Focusable } from "@decky/ui";
 import { useAppData } from "../hooks/useAppData";
@@ -9,7 +9,7 @@ import { CENTER_ON_FOCUS, FOCUS_SCROLL_MARGIN, focusFirstStop } from "../focus";
 import {
   setDiag,
   markStoreRender,
-  reportPanelRect,
+  trackPanel,
   markPanelMount,
   markPanelUnmount,
 } from "../diag";
@@ -210,23 +210,8 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Layout probe: measure where our node actually landed (0-height vs off-screen
-  // vs covered vs hidden). Several delayed re-measures because the page-enter /
-  // tab transition can keep the subtree display:none well past the first frame —
-  // and if data never arrives there is no later re-render to try again from.
-  useLayoutEffect(() => {
-    const measure = () => reportPanelRect(rootRef.current);
-    measure();
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const raf = requestAnimationFrame(() => {
-      measure();
-      for (const ms of [400, 1200, 3000]) timers.push(setTimeout(measure, ms));
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      timers.forEach(clearTimeout);
-    };
-  });
+  // For the Quick Access diagnostics, which measure it when they are open.
+  useEffect(() => trackPanel(rootRef.current));
 
   // Report the data/render outcome to the Quick Access diagnostics readout so a
   // backend/network failure is visible on-device without reading logs.

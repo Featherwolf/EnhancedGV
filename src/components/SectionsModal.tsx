@@ -102,7 +102,7 @@ export function SectionsModal({
             <Focusable
               key={key}
               // @ts-ignore Decky flow hint for gamepad navigation.
-              flow-children="horizontal"
+              flow-children="row"
               style={{ display: "flex", alignItems: "center", gap: 6 }}
             >
               <div style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{label}</div>

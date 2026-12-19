@@ -105,6 +105,7 @@ export function MediaHero({ movies, screenshots }: Props) {
   // hero off-screen; either way the video must stop downloading/decoding.
   const [visible, setVisible] = useState(true);
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const stripMoved = useRef(false);
   const rootDivRef = useRef<HTMLDivElement | null>(null);
   const heroBoxRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -241,31 +242,35 @@ export function MediaHero({ movies, screenshots }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curStreaming, curDash, visible, cur?.id]);
 
-  // Visibility poll: page hidden (offsetParent null) or hero scrolled well out
-  // of the viewport. Fullscreen overrides (element leaves normal flow), unless
-  // the page itself was left: then fullscreen ends, so it doesn't come back
-  // with the page or keep taking Esc from Steam meanwhile.
+  // The trailer plays only while the hero is on screen. The browser says when that
+  // changes: measuring it here made Steam lay out the whole page on the spot, just
+  // as the panel went in and every 2 seconds after. Off screen has to last a moment,
+  // so a page rebuild that takes the panel out and puts it back doesn't stop it.
+  // Fullscreen (out of the page's flow) always counts as visible, unless the page
+  // itself was left: then fullscreen ends, so it doesn't come back with the page or
+  // keep taking Esc from Steam meanwhile.
   useEffect(() => {
-    const check = () => {
-      const el = rootDivRef.current;
-      if (!el) return;
-      if (fullscreen) {
+    const el = rootDivRef.current;
+    const win = el?.ownerDocument.defaultView as (Window & typeof globalThis) | null | undefined;
+    if (!el || !win) return;
+    if (fullscreen) {
+      setVisible(true);
+      const iv = setInterval(() => {
         if (el.offsetParent == null) setFullscreen(false);
-        else setVisible(true);
-        return;
-      }
-      if (el.offsetParent == null) {
-        setVisible(false);
-        return;
-      }
-      const win = el.ownerDocument?.defaultView;
-      const vh = win?.innerHeight ?? 800;
-      const r = el.getBoundingClientRect();
-      setVisible(r.bottom > -200 && r.top < vh + 200);
+      }, 1000);
+      return () => clearInterval(iv);
+    }
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const io = new win.IntersectionObserver((entries) => {
+      clearTimeout(leaving);
+      if (entries[entries.length - 1].isIntersecting) setVisible(true);
+      else leaving = setTimeout(() => setVisible(false), 500);
+    });
+    io.observe(el);
+    return () => {
+      clearTimeout(leaving);
+      io.disconnect();
     };
-    check();
-    const iv = setInterval(check, 2000);
-    return () => clearInterval(iv);
   }, [fullscreen]);
 
   // Autoplay hardening: CEF/React ordering can leave a muted autoplay video
@@ -391,7 +396,10 @@ export function MediaHero({ movies, screenshots }: Props) {
   // Keep the selected thumbnail centered — scrolling ONLY the strip
   // horizontally (scrollIntoView would yank the page's vertical scroll).
   useEffect(() => {
-    if (!visible) return;
+    // Nothing to move while the first is still selected, and finding that out would
+    // cost a layout of the whole page just as the panel goes in.
+    if (idx !== 0) stripMoved.current = true;
+    if (!visible || !stripMoved.current) return;
     const strip = stripRef.current;
     const el = strip?.children?.[idx] as HTMLElement | undefined;
     // The user is browsing the strip with the D-pad: auto-advance must not
@@ -591,7 +599,7 @@ export function MediaHero({ movies, screenshots }: Props) {
 
       <Focusable
         // @ts-ignore Decky flow hint for horizontal gamepad navigation.
-        flow-children="horizontal"
+        flow-children="row"
         style={{
           display: "flex",
           gap: 8,

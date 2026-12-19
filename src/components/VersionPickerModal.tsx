@@ -76,7 +76,7 @@ export function VersionPickerModal({ closeModal }: { closeModal?: () => void }) 
           <Focusable
             key={r.tag}
             // @ts-ignore Decky flow hint for gamepad navigation.
-            flow-children="horizontal"
+            flow-children="row"
             style={{ display: "flex", alignItems: "center", gap: 12 }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>

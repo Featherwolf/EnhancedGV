@@ -24,8 +24,7 @@ export function useSimilar(
     setMatches(null);
     if (!enabled) return;
     let alive = true;
-    // After the page has painted: comparing a big library takes a few frames.
-    const timer = setTimeout(async () => {
+    const run = async () => {
       let tags = libraryTags(appid);
       if (!tags.length && steamId) tags = libraryTags(steamId);
       if (!tags.length && steamId) {
@@ -33,7 +32,9 @@ export function useSimilar(
       }
       const self = { id: steamId ?? appid, name: getGameIdentity(appid).title };
       if (alive) setMatches(similarGames(readLibrary(family), tags, self));
-    }, 250);
+    };
+    // It is below the fold: let the page settle first.
+    const timer = setTimeout(run, 400);
     return () => {
       alive = false;
       clearTimeout(timer);
