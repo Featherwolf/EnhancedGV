@@ -247,8 +247,9 @@ export interface PluginSettings {
   expanded?: ExpandedToggles;
   // The order sections show in; read through sectionOrder() (sections.ts).
   sectionOrder?: (keyof SectionToggles)[];
-  // Suggest a never-played game first on the home screen. OFF by default: it is
-  // the one feature that changes what Steam itself draws (see homeCard.tsx).
+  // Suggest a never-played game first on the home screen. On by default, but that
+  // default is the backend's: absent here means the settings aren't known yet, so off.
+  // The one feature that changes what Steam itself draws (see homeCard.tsx).
   homePick?: boolean;
   // Count Steam Family games as the user's library, for Similar games and the suggestion.
   familyGames?: boolean;

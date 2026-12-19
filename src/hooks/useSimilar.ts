@@ -30,8 +30,9 @@ export function useSimilar(
       if (!tags.length && steamId) {
         tags = (await getStoreTags(steamId).catch(() => null))?.tags ?? [];
       }
+      if (!alive) return;
       const self = { id: steamId ?? appid, name: getGameIdentity(appid).title };
-      if (alive) setMatches(similarGames(readLibrary(family), tags, self));
+      setMatches(tags.length ? similarGames(readLibrary(family), tags, self) : []);
     };
     // It is below the fold: let the page settle first.
     const timer = setTimeout(run, 400);

@@ -46,12 +46,22 @@ export function readLibrary(family: boolean): LibGame[] {
   return games;
 }
 
-/** Minutes played, as Steam counts them now. */
-export function minutesPlayed(appid: number): number {
+/** Whether the game has been started by now, as Steam counts it. */
+export function wasPlayed(appid: number): boolean {
   try {
-    return stores().appStore?.GetAppOverviewByAppID?.(appid)?.minutes_playtime_forever ?? 0;
+    const a = stores().appStore?.GetAppOverviewByAppID?.(appid);
+    return !!(a?.minutes_playtime_forever || a?.rt_last_time_played);
   } catch {
-    return 0;
+    return false;
+  }
+}
+
+/** Whether Steam has any of the library yet: it loads a little after Steam starts. */
+export function libraryLoaded(): boolean {
+  try {
+    return !!stores().appStore?.allApps?.length;
+  } catch {
+    return false;
   }
 }
 

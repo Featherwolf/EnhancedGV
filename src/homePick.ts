@@ -5,14 +5,18 @@
 // Everything here belongs to one Steam account (`owner`). On a shared device,
 // nobody sees a pick made from someone else's library, or moves theirs along.
 import { getHomePick, setHomePick } from "./api";
-import { minutesPlayed, playNextIds, readLibrary } from "./library";
+import { libraryLoaded, playNextIds, readLibrary, wasPlayed } from "./library";
 import { homePicks, nextPick, pickDue } from "./similarCore";
 import type { Pick } from "./similarCore";
 import { steamUser } from "./steamUser";
+import { withTimeout } from "./timeout";
 import type { HomePickState, PluginSettings } from "./types";
 
-const RETRY_MS = 5 * 60_000; // with nothing to suggest, how often to look again
+const RETRY_MS = 5 * 60_000; // with nothing to suggest, how often to look again...
+const LOADING_MS = 3 * 60_000; // ...but just after Steam starts, its library may still
+const SOON_MS = 10_000; // be filling up, so sooner
 const REREAD_MS = 30_000; // without an answer from the backend, when to ask again
+const ANSWER_MS = 10_000; // how long the backend gets: one call that never ends would hold up the rest
 
 let owner = "";
 let on = false;
@@ -37,7 +41,7 @@ function read(): void {
   const user = owner;
   askedAt = Date.now();
   writing
-    .then(() => getHomePick(user))
+    .then(() => withTimeout(getHomePick(user), "get_home_pick", ANSWER_MS))
     .then((s) => {
       if (user !== owner || saved) return;
       saved = s;
@@ -51,7 +55,9 @@ function save(s: HomePickState): void {
   const user = owner;
   saved = s;
   // One at a time, so the last one written is the latest.
-  writing = writing.then(() => setHomePick(user, s)).catch(() => {});
+  writing = writing
+    .then(() => withTimeout(setHomePick(user, s), "set_home_pick", ANSWER_MS))
+    .catch(() => {});
 }
 
 /** The suggestion is on for whoever is signed in right now. */
@@ -73,13 +79,15 @@ export function refreshPick(another = false): void {
     const hidden = saved.hidden ?? [];
     const shown = saved.shown ?? [];
     const now = Date.now();
-    const library = readLibrary(family);
-    // Steam is still loading the library just after it starts: look again soon.
-    triedAt = library.length ? now : 0;
-    const picks = homePicks(library, now / 1000, playNextIds()).filter(
-      (p) => !hidden.includes(p.game.id),
-    );
+    triedAt = libraryLoaded() ? now : 0;
     const keep = !another && !pickDue(was, now, clientStart());
+    const turnedDown = new Set(hidden);
+    const seen = new Set(shown);
+    // The favourites nearly always have the answer. Going on to every other game ever
+    // played is most of the work in a big library, so only when they don't.
+    const picks = homePicks(readLibrary(family), now / 1000, playNextIds(), (some) =>
+      some.some(({ game: { id } }) => !turnedDown.has(id) && (keep ? id === was.id : !seen.has(id))),
+    ).filter((p) => !turnedDown.has(p.game.id));
     next = (keep && picks.find((p) => p.game.id === was.id)) || nextPick(picks, shown);
     if (next && !(keep && next.game.id === was.id)) {
       const id = next.game.id;
@@ -121,8 +129,8 @@ export function cyclePick(busy: boolean): void {
     return;
   }
   if (busy) return;
-  if (!current && now - triedAt < RETRY_MS) return;
-  const played = !!current && minutesPlayed(current.game.id) > 0;
+  if (!current && now - triedAt < (now - clientStart() < LOADING_MS ? SOON_MS : RETRY_MS)) return;
+  const played = !!current && wasPlayed(current.game.id);
   if (!current || played || pickDue(saved, now, clientStart())) refreshPick();
 }
 

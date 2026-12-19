@@ -44,7 +44,7 @@ MATCHES_FILE = os.path.join(SETTINGS_DIR, "matches.json")
 HOME_PICKS_FILE = os.path.join(SETTINGS_DIR, "home_picks.json")
 # IGDB app access token cache (derived state, not a preference).
 IGDB_TOKEN_FILE = os.path.join(SETTINGS_DIR, "igdb_token.json")
-# All three live in SETTINGS_DIR (~/homebrew/settings/<plugin folder>) and NOT
+# All of these live in SETTINGS_DIR (~/homebrew/settings/<plugin folder>) and NOT
 # in CACHE_DIR, and that is what makes a saved IGDB credential survive an
 # update, a reinstall and an uninstall: Decky's uninstall path deletes only
 # ~/homebrew/plugins/<folder> and edits four of its own bookkeeping lists — it

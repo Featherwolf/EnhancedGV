@@ -6,7 +6,7 @@ import type { ResolveResult } from "../api";
 import type { DataRef } from "../types";
 import { resolveLanguage, resolveCountry } from "../lang";
 import { onMatchChanged } from "../matches";
-import { withTimeout } from "./useAppData";
+import { withTimeout } from "../timeout";
 
 export type ResolveStatus = "resolving" | "content" | "unmatched";
 

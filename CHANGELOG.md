@@ -42,6 +42,7 @@ new features are on from the start, and each can be turned off.
   a second sooner in our tests.
   - Sections further down are built as you get near them, and the plugin no longer
     measures the page while Steam is still drawing it, which caused short freezes.
+  - Game pages you've left no longer stay in memory.
   - The download is about a quarter of the size.
 - **Fixed:** rows of thumbnails, reviews and covers made Steam log an error each
   time a game page opened.

@@ -15,9 +15,9 @@
 //     exactly what Steam returned;
 //   * the game page, where other plugins patch too, is not involved.
 import {
-  cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
+  cloneElement, Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
 } from "react";
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { currentPick, cyclePick, homePickOn, onPickChange } from "./homePick";
 import { rowWithPick } from "./similarCore";
 import type { Pick } from "./similarCore";
@@ -145,6 +145,20 @@ function Reason() {
   );
 }
 
+// Should anything of ours fail while it renders, Steam's own element takes its place.
+class Fence extends Component<{ el: ReactElement; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: unknown) {
+    console.warn("[EnhancedGV] home card:", e);
+  }
+  render() {
+    return this.state.failed ? this.props.el : this.props.children;
+  }
+}
+
 // Steam's element `el` (the row, or the backdrop behind it), with the pick first.
 function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
   const { t } = useTranslation();
@@ -218,13 +232,18 @@ function Heading({ el }: { el: ReactElement<AnyObj> }) {
 // handed to WithPick; `el` itself when neither is inside.
 function adopt(el: AnyObj, depth = 0): AnyObj {
   if (!el?.props || depth > 5) return el;
-  if (isRow(el.props)) return <WithPick key="enhancedgv-row" el={el} row />;
-  if (isBackdrop(el.props)) return <WithPick key="enhancedgv-backdrop" el={el} row={false} />;
+  const fenced = (key: string, ours: ReactElement) => (
+    <Fence key={key} el={el}>{ours}</Fence>
+  );
+  if (isRow(el.props)) return fenced("enhancedgv-row", <WithPick el={el} row />);
+  if (isBackdrop(el.props)) return fenced("enhancedgv-backdrop", <WithPick el={el} row={false} />);
   const kids = el.props.children;
   const before = Array.isArray(kids) ? kids : [kids];
   const hasRow = before.some((k: AnyObj) => isRow(k?.props));
   const after = before.map((k: AnyObj) =>
-    hasRow && isHeading(k) ? <Heading key="enhancedgv-heading" el={k} /> : adopt(k, depth + 1),
+    hasRow && isHeading(k)
+      ? <Fence key="enhancedgv-heading" el={k}><Heading el={k} /></Fence>
+      : adopt(k, depth + 1),
   );
   return after.some((k, i) => k !== before[i]) ? cloneElement(el, undefined, ...after) : el;
 }
