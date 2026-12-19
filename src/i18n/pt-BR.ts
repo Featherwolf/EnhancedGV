@@ -81,7 +81,7 @@ export const ptBR: Record<TranslationKey, string> = {
   "settings.homePickNow": "Agora: {name}, porque você jogou {because}",
   "settings.homePickNowPlaying": "Agora: {name}, porque você está jogando {because}",
   "settings.homePickNone":
-    "Nada para sugerir ainda. É preciso ter um jogo nunca jogado, bem avaliado e parecido com um que você jogou por 2 horas ou mais.",
+    "Nada para sugerir ainda. É preciso ter um jogo bem avaliado que você nunca jogou, parecido com um ao qual você já dedicou algum tempo.",
   "settings.homePickAnother": "Mostrar outro",
   "settings.homePickHide": "Não sugerir este jogo",
   "settings.homePickUnhide": "Trazer de volta sugestões ocultas ({count})",

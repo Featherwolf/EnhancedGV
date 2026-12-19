@@ -85,7 +85,7 @@ export const en = {
   "settings.homePickNow": "Now: {name}, because you played {because}",
   "settings.homePickNowPlaying": "Now: {name}, because you're playing {because}",
   "settings.homePickNone":
-    "Nothing to suggest yet. It needs a never-played, well-reviewed game like one you've played for 2 hours or more.",
+    "Nothing to suggest yet. It needs a well-reviewed game you've never played that's like one you've spent some time with.",
   "settings.homePickAnother": "Show another",
   "settings.homePickHide": "Don't suggest this game",
   "settings.homePickUnhide": "Bring back hidden suggestions ({count})",

@@ -173,8 +173,8 @@ export function getVideoNote(): string {
   return videoNote;
 }
 
-// The Steam UI document the panel actually mounted into (stashed by the layout
-// probe). The plugin's own `document` global is a hidden ~1px context — DOM-level
+// The Steam UI document the panel mounts into (stashed by the panel's host in
+// patchLibraryApp.tsx). The plugin's own `document` global is a hidden ~1px context — DOM-level
 // injection must target this one.
 let lastPanelDoc: Document | null = null;
 export function stashPanelDoc(doc: Document | null | undefined): void {
@@ -186,8 +186,11 @@ export function getPanelDoc(): Document | null {
 
 // The panel on screen, for measurePanel.
 let panel: HTMLElement | null = null;
-export function trackPanel(el: HTMLElement | null): void {
-  if (el) panel = el;
+export function trackPanel(el: HTMLElement | null): () => void {
+  panel = el;
+  return () => {
+    if (panel === el) panel = null; // or the whole page stays in memory with it
+  };
 }
 
 // Where the panel is and how big, for the diagnostics readout. Only called while

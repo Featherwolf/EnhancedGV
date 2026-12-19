@@ -167,13 +167,18 @@ const REBUILD_GRACE_MS = 2000;
 // whole page out on the spot, which took up to 180 ms while a game page was being
 // built. A window that isn't drawing (hidden, or behind a game) gets a timer.
 function afterFrame(fn: () => void): void {
+  const win = getPanelDoc()?.defaultView;
+  let frame = 0;
   let ran = false;
   const once = () => {
-    if (!ran) fn();
+    if (ran) return;
     ran = true;
+    clearTimeout(late);
+    win?.cancelAnimationFrame(frame); // or they pile up for as long as a game runs
+    fn();
   };
-  getPanelDoc()?.defaultView?.requestAnimationFrame(() => setTimeout(once, 0));
-  setTimeout(once, 1000);
+  const late = setTimeout(once, 1000);
+  frame = win?.requestAnimationFrame(() => setTimeout(once, 0)) ?? 0;
 }
 
 let burstTimers: ReturnType<typeof setTimeout>[] = [];
@@ -443,6 +448,7 @@ function RestorePortalHost() {
     const iv = setInterval(() => {
       followSteamUser();
       afterFrame(() => {
+        if (disposed || unloaded) return;
         sync();
         const doc = probeRef.current?.ownerDocument;
         if (doc) homeCardTick(doc);

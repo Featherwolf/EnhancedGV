@@ -2,6 +2,8 @@
 
 ***Enhanced Game View**: find your next game in the library you already own.*
 
+<a href="https://ko-fi.com/feather_wolf"><img alt="Support EnhancedGV on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20EnhancedGV-FF5E5B?logo=kofi&logoColor=white"></a>
+
 ![Steam's home screen, starting with Two Point Campus and the label: Suggested because you played Cities: Skylines](screenshots/05-home-suggestion.jpg)
 
 You have hundreds of games and nothing to play. You scroll, read a few titles you
@@ -86,8 +88,13 @@ needed. Your own free [IGDB credentials](#igdb-credentials-optional) are optiona
   and above the tab strip — re-providing the page's gamepad-focus node so the
   panel stays controller-navigable. The route patch is read-only. Every step is
   guarded, so a Steam client update degrades to "no panel" rather than crashing.
-- **Getting on screen fast**: the route render starts the store fetch straight
-  away and kicks off a short retry burst that injects the host the moment the
+- **The home screen suggestion** is the one thing that changes what Steam draws: it
+  wraps the component behind the home row and hands Steam the same list with the
+  suggested game first (`src/homeCard.tsx`). If anything there fails, Steam's own row
+  is shown. Which game to suggest is worked out from tags, play time and review scores
+  the Steam client already has.
+- **Getting on screen fast**: opening a game starts the store fetch straight
+  away, and a short retry burst injects the host the moment the
   page is laid out (a 2 s heartbeat then just covers tab switches and page
   rebuilds). Store details paint as soon as they land — reviews, update history
   and the Deck report fill in behind a shimmer — and the loading placeholder is
@@ -108,8 +115,9 @@ needed. Your own free [IGDB credentials](#igdb-credentials-optional) are optiona
 
 Data sources (no API key required): store **appdetails**, reviews
 (**ajaxappreviews**, what the store page itself uses), store **search** (`storesearch`, for
-matching non-Steam games), news (**ISteamNews**), and the Steam Deck
-**compatibility report** — plus a read-only GitHub Releases check for update
+matching non-Steam games), news (**ISteamNews**), the Steam Deck
+**compatibility report**, and a store page's **tags** (for Similar games, when a
+non-Steam game matches a Steam game you don't own) — plus a read-only GitHub Releases check for update
 notifications. Per-game matches are stored locally and never leave your device.
 
 ## Install on a Steam Deck / SteamOS device
@@ -468,6 +476,16 @@ EnhancedGV/
     ├── hooks/               # useAppData, useResolvedGame, useSimilar
     └── components/          # StorePanel, MediaGallery, section components, QAM settings, modals
 ```
+
+## Support EnhancedGV
+
+EnhancedGV is free, open source and built in spare time. If it's useful to you, you can help:
+
+- **[Support it on Ko-fi](https://ko-fi.com/feather_wolf).** Every coffee goes towards more fixes, features and updates.
+- **Star the repo**, so other Steam Deck players can find it.
+- **Report bugs and ideas** under [Issues](https://github.com/Featherwolf/EnhancedGV/issues).
+
+<a href="https://ko-fi.com/feather_wolf"><img alt="Support EnhancedGV on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=kofi&logoColor=white&style=for-the-badge"></a>
 
 ## License
 

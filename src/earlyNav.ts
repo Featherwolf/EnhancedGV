@@ -42,6 +42,17 @@ let onMove: (() => void) | null = null;
 // The newest host, until a crossing of it is replayed or its grace runs out.
 let slot: { host: HTMLElement; alive: () => boolean; at: number } | null = null;
 
+// Past the grace period neither is of use, and one element in them is enough to keep
+// a whole page in memory after Steam has removed it.
+let forgetting: ReturnType<typeof setTimeout> | undefined;
+function forgetLater(): void {
+  clearTimeout(forgetting);
+  forgetting = setTimeout(() => {
+    moves = [];
+    slot = null;
+  }, GRACE_MS + 100);
+}
+
 // Where `el` sits relative to our host, counting only elements of the host's own
 // page (its parent, the app-details root) and outside the host itself.
 function position(host: HTMLElement, el: Element | null | undefined): number {
@@ -86,6 +97,7 @@ function onFocusIn(e: Event): void {
   const move = { from: last, to: e.target as HTMLElement, at: Date.now() };
   moves.push(move);
   if (moves.length > 8) moves.shift();
+  forgetLater();
   last = move.to;
   check([move]);
   onMove?.();
@@ -116,6 +128,7 @@ export function stopEarlyNav(): void {
   } catch {
     /* ignore */
   }
+  clearTimeout(forgetting);
   watched = null;
   last = null;
   moves = [];
@@ -131,5 +144,6 @@ export function stopEarlyNav(): void {
 export function replaySlotCrossing(host: HTMLElement, alive: () => boolean): void {
   const at = Date.now();
   slot = { host, alive, at };
+  forgetLater();
   check(moves.filter((m) => m.at >= at - GRACE_MS));
 }

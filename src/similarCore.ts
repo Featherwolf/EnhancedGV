@@ -157,10 +157,15 @@ export function favourites(library: LibGame[], now: number): LibGame[] {
  * favourites take turns, so neither the reason nor the kind of game repeats.
  * Within a favourite, better reviews, a likeness to several favourites, Steam's
  * own Play Next list (`playNext`), being installed and being Deck Verified all
- * move a game up. Once the favourites run out, every other game the user has
- * played for a while gets its turn.
+ * move a game up. Once the favourites run out, every other game the user has played
+ * for a while gets its turn, unless what the favourites gave is already `enough`.
  */
-export function homePicks(library: LibGame[], now: number, playNext: number[] = []): Pick[] {
+export function homePicks(
+  library: LibGame[],
+  now: number,
+  playNext: number[] = [],
+  enough: (picks: Pick[]) => boolean = () => false,
+): Pick[] {
   const nextUp = new Set(playNext);
   const played = new Set(
     library.filter((g) => g.minutes > 0 || g.lastPlayed > 0).map((g) => titleKey(g.name)),
@@ -177,17 +182,26 @@ export function homePicks(library: LibGame[], now: number, playNext: number[] = 
   const turns = (seeds: LibGame[]): Pick[] => {
     const groups = seeds.map((g) => ({ g, v: vectorOf(g), picks: [] as (Pick & { rank: number })[] }));
     left = left.filter(({ game, v }) => {
-      const alike = groups.map((s) => ({ s, score: likeness(v, s.v) })).sort((a, b) => b.score - a.score);
-      const best = alike[0];
-      if (!best || best.score < MIN_PICK) return true;
-      const several = alike.slice(0, 4).reduce((sum, l) => sum + l.score, 0) / 4;
-      best.s.picks.push({
+      // The game it resembles most, and how much it resembles the closest four.
+      let best = groups[0];
+      const top = [0, 0, 0, 0];
+      for (const s of groups) {
+        const score = likeness(v, s.v);
+        if (score <= top[3]) continue;
+        if (score > top[0]) best = s;
+        top[3] = score;
+        top.sort((a, b) => b - a);
+      }
+      const score = top[0];
+      if (score < MIN_PICK) return true;
+      const several = (top[0] + top[1] + top[2] + top[3]) / 4;
+      best.picks.push({
         game,
-        because: best.s.g,
-        playing: now - best.s.g.lastPlayed < PLAYING_DAYS * DAY,
-        score: best.score,
+        because: best.g,
+        playing: now - best.g.lastPlayed < PLAYING_DAYS * DAY,
+        score,
         rank:
-          (best.score + several / 2) * (0.6 + (0.4 * game.reviewPct) / 100) *
+          (score + several / 2) * (0.6 + (0.4 * game.reviewPct) / 100) *
           (nextUp.has(game.id) ? 1.1 : 1) * (game.installed ? 1.1 : 1) * (game.deckVerified ? 1.05 : 1),
       });
       return false;
@@ -201,10 +215,12 @@ export function homePicks(library: LibGame[], now: number, playNext: number[] = 
   };
 
   const first = favourites(library, now);
+  const picks = turns(first);
+  if (enough(picks)) return picks;
   const rest = library
     .filter((g) => g.minutes >= MOST.minutes && g.tags.length && !first.includes(g))
     .sort((a, b) => b.lastPlayed - a.lastPlayed);
-  return [...turns(first), ...turns(rest)];
+  return [...picks, ...turns(rest)];
 }
 
 /**

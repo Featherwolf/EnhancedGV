@@ -126,6 +126,9 @@ console.log("Home suggestion: whose turn");
   const many = Array.from({ length: 30 }, (_, i) => seed(i + 1, 3 + (i % 7), 1 + i));
   const all = core.homePicks([...many, ...many.map((s) => like(s.id, 1))], NOW);
   check("other played games get a turn after the favourites", all.length, 30);
+  const few = core.homePicks([...many, ...many.map((s) => like(s.id, 1))], NOW, [], () => true);
+  check("but aren't gone through when the favourites are enough",
+    [few.length < 30, few.map((p) => p.game.id)], [true, all.slice(0, few.length).map((p) => p.game.id)]);
 
   const one = [seed(1, 2, 400), like(1, 1)];
   check("a game finished long ago still counts", core.homePicks(one, NOW).length, 1);
@@ -295,21 +298,26 @@ console.log("One suggestion to the next");
   pick.cyclePick(false);
   const fourth = id();
   check("moves on once the suggestion has been played", new Set([first, second, third, fourth]).size, 4);
+  overviews.get(fourth).rt_last_time_played = ago(0);
+  pick.cyclePick(false);
+  check("or only just started, before Steam has counted a minute", id() !== fourth);
+  overviews.get(fourth).rt_last_time_played = 0;
   check("a game dismissed from Steam's Play Next never came up", [first, second, third, fourth].includes(5), false);
 
+  const gone = id();
   pick.hidePick();
   const left = new Set();
   for (let i = 0; i < 8; i++) {
     left.add(id());
     pick.refreshPick(true);
   }
-  check("'Don't suggest this game' sticks", [left.has(fourth), pick.hiddenCount()], [false, 1]);
+  check("'Don't suggest this game' sticks", [left.has(gone), pick.hiddenCount()], [false, 1]);
   pick.unhidePicks();
   for (let i = 0; i < 8; i++) {
     left.add(id());
     pick.refreshPick(true);
   }
-  check("until it's brought back", [left.has(fourth), pick.hiddenCount()], [true, 0]);
+  check("until it's brought back", [left.has(gone), pick.hiddenCount()], [true, 0]);
 
   // Steam starts again: the plugin loads afresh, with only the file to go by.
   const restart = async () => {
@@ -345,6 +353,38 @@ console.log("One suggestion to the next");
   await settle();
   check("...and once it answers, what was saved still counts",
     [typeof id(), id() === same, JSON.parse(files.get("333")).hidden], ["number", false, JSON.parse(saved).hidden]);
+
+  // A save that never gets an answer must not hold up the ones after it.
+  const realSave = globalThis.__api.setHomePick;
+  const realTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 10_000 ? 5 : ms, ...a);
+  globalThis.__api.setHomePick = () => new Promise(() => {});
+  pick.refreshPick(true);
+  await settle();
+  globalThis.__api.setHomePick = realSave;
+  pick.refreshPick(true);
+  await new Promise((done) => realTimeout(done, 40));
+  globalThis.setTimeout = realTimeout;
+  check("a save the backend never answers doesn't block the next", JSON.parse(files.get("333")).id, id());
+
+  // Someone with no games of their own: the library isn't gone through every tick.
+  const kept = [...overviews];
+  const borrowed = { ...overviews.get(10), appid: 77, BIsBorrowed: () => (asked++, true) };
+  let asked = 0;
+  overviews.clear();
+  overviews.set(77, borrowed);
+  await restart();
+  asked = 0;
+  for (let i = 0; i < 30; i++) {
+    now += 2000;
+    pick.cyclePick(false);
+  }
+  check("with nothing to suggest, the library is left alone between tries", [pick.currentPick(), asked], [null, 0]);
+  overviews.clear();
+  kept.forEach(([k, v]) => overviews.set(k, v));
+  now += 6 * 60_000;
+  pick.cyclePick(false);
+  check("...and looked at again later", typeof id(), "number");
 
   pick.unhidePicks();
   for (let i = 100; i < 350; i++) put(game(i, `Rogue ${i}`, [1, 2, 3, 4, 5, 60 + i]));

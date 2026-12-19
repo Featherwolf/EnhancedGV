@@ -66,6 +66,12 @@ function ensureInitialized() {
   window.addEventListener(LANGUAGE_UPDATED_EVENT, refreshLanguage);
 }
 
+/** Plugin unload: without this, each reload left a listener behind. */
+export function stopTranslations(): void {
+  window.removeEventListener(LANGUAGE_UPDATED_EVENT, refreshLanguage);
+  initialized = false;
+}
+
 export function getLanguage(): Language {
   return currentLanguage;
 }

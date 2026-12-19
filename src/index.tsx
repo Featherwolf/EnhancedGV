@@ -6,6 +6,7 @@ import { QuickAccessSettings } from "./components/QuickAccessSettings";
 import { stopHomeCard, retryHomeCard } from "./homeCard";
 import { applyHomePickSettings } from "./homePick";
 import { followSettings } from "./hooks/useAppData";
+import { stopTranslations } from "./i18n";
 import { replaceOpenPanel } from "./refreshPanel";
 
 export default definePlugin(() => {
@@ -36,6 +37,7 @@ export default definePlugin(() => {
       stopReplacing();
       unfollow();
       stopHomeCard();
+      stopTranslations();
       unpatchLibraryApp(routePatch);
     },
   };
