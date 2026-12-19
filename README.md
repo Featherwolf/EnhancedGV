@@ -1,47 +1,78 @@
 # EnhancedGV
 
-*Enhanced Game View — brings the Steam store page onto your library game-detail page.*
+***Enhanced Game View**: find your next game in the library you already own.*
 
-A [Decky Loader](https://decky.xyz/) plugin for SteamOS / Steam Deck that brings
-the content normally shown on a game's **store page** — trailers, screenshots,
-description, features, reviews, Steam Deck compatibility and update history —
-onto the game's **library details page**, rendered *below* the header so it never
-covers or blocks the **Play** button. It works on **non-Steam games** too, by
-matching them to a Steam store page automatically — and for emulated titles that
-have no Steam page at all, it can pull metadata, cover art and screenshots
-through [Hasheous](#metadata-and-artwork-for-emulated--non-steam-games) with no
-account needed. Free [IGDB credentials](#igdb-credentials-optional) are optional.
+![Steam's home screen, starting with Two Point Campus and the label: Suggested because you played Cities: Skylines](screenshots/05-home-suggestion.jpg)
 
-![EnhancedGV on the library game-detail page](screenshots/01-game-detail-summary.jpg)
+You have hundreds of games and nothing to play. You scroll, read a few titles you
+bought three sales ago, can't remember what they are, and scroll some more. By the
+time something looks right, the evening is over.
 
-## What it adds to the library page
+EnhancedGV is a [Decky Loader](https://decky.xyz/) plugin for Steam Deck and
+SteamOS that helps you get from *"what should I play?"* to playing:
 
-Injected into the scrollable content area beneath the hero/Play button:
+- **Can't decide?** The home screen suggests one game you own but have never
+  played, and says why: *"Suggested because you're playing Hades II"*. There's a
+  new one each time Steam starts.
+- **Forgot what a game is?** Its library page now has the trailer, screenshots,
+  description and reviews from the Steam store. You don't have to leave your library
+  or look it up on your phone.
+- **Liked something and want more of it?** **Similar games** shows what else you own
+  that's like it, with the tags they share.
+- **Sharing your Deck?** Whoever picks it up can see what each game is before they
+  press Play. Each Steam user gets suggestions from their own games and their own
+  layout.
 
-| Section | Source | Contents |
-|---|---|---|
-| **Header row** | store + deck | Review summary + Steam Deck compatibility badge |
-| **Media** | `appdetails` | Autoplaying trailers + screenshots — D-pad to browse, A to play/zoom, Y fullscreen, X mute |
-| **About this game** | `appdetails` | Full description (sanitized HTML, with images and animated clips), expandable |
-| **Features & details** | `appdetails` | Genres/categories, developer, publisher, release date, platforms, controller support, Metacritic, price, languages |
-| **Steam Deck compatibility** | deck report | Verified/Playable/Unsupported + reviewer notes |
-| **Reviews** | `ajaxappreviews` | All-time / recent / Steam Deck players' / localized scores, positive %, filter chips (All, Positive, Negative, Steam Deck), selectable review cards (A to read in full) |
-| **Update history** | `ISteamNews` | Recent patch notes / announcements (tap to read) |
-| **Similar games** | Steam client | Games in your library like this one, with the tags they share |
-
-Everything is gamepad-navigable, each section is collapsible, and store content
-follows your Steam client's language. Section visibility, order, default-expanded state,
-per-game matching, and cache clearing are controlled from the plugin's **Quick
-Access** panel.
+Suggestions are worked out on your device and your library isn't sent anywhere. There's
+no account to make, and the **Play** button is never covered. Everything above is on
+when you install it, and [each part can be turned off](#turning-things-off).
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Media gallery with a streaming trailer and thumbnail carousel](screenshots/02-media-gallery-trailer.jpg) | ![All sections and the library tab strip](screenshots/03-sections-overview.jpg) |
-| *Media gallery — trailers stream in place; A pauses, Y fullscreen, X mutes.* | *Collapsible sections: About, Features, Steam Deck, Reviews, Update history.* |
-| ![Expanded reviews with score summary and filter chips](screenshots/04-reviews.jpg) | ![Game summary below the Play button](screenshots/01-game-detail-summary.jpg) |
-| *Reviews — all-time / recent / localized scores, filter chips, selectable cards.* | *The store summary sits below Play, never covering it.* |
+| ![Slime Rancher 2's library page, with a short description, review score and Deck rating under the Install button](screenshots/01-game-detail-summary.jpg) | ![A DAVE THE DIVER trailer playing above a strip of screenshots](screenshots/02-media-gallery-trailer.jpg) |
+| *What is this game? The short answer sits right below Play or Install.* | *Trailers play in place. A pauses, Y goes fullscreen, X mutes.* |
+| ![Farming and life sims from the same library, listed on Stardew Valley's page](screenshots/06-similar-games.jpg) | ![Hollow Knight's review scores, filters and reviews](screenshots/04-reviews.jpg) |
+| *Finished Stardew Valley? Here's what you own that's like it, and why.* | *Reviews: all-time, recent and in your language, with filters.* |
+| ![The dialog that hides, collapses and reorders each section](screenshots/03-sections-overview.jpg) | ![The Suggestions switches in Quick Access](screenshots/07-quick-access.jpg) |
+| *Hide any section, choose which start open, and put them in your order.* | *Suggestions in Quick Access: show another, or turn them off.* |
+
+## Turning things off
+
+Open the **Quick Access menu** (the **⋯** button) and choose **EnhancedGV**:
+
+| To turn off | Do this |
+|---|---|
+| The suggestion on the home screen | **Suggestions** → switch off **Suggest a game on the home screen** |
+| Just this one suggestion | **Suggestions** → **Show another**, or **Don't suggest this game** to keep it out for good |
+| Similar games, or any other section | **Choose and reorder sections** → set it to **Hidden** |
+
+Changes apply right away, and only for the Steam user who is signed in.
+
+## What it adds to the library page
+
+Below the header and the Play button, in the page's own scrolling area:
+
+| Section | Contents |
+|---|---|
+| **Summary** | What the game is about, its review score and its Steam Deck compatibility |
+| **Videos & screenshots** | Trailers that play in place, and screenshots. D-pad to browse, A to play or zoom, Y fullscreen, X mute |
+| **About this game** | The full store description, with its images and animated clips |
+| **Similar games** | Games in your library like this one, with the tags they share and how long you've played them |
+| **Features & details** | Genres, developer, publisher, release date, platforms, controller support, Metacritic, price, languages |
+| **Steam Deck compatibility** | Verified, Playable or Unsupported, with the reviewer's notes |
+| **Reviews** | All-time, recent, Steam Deck players' and localized scores, filters (All, Positive, Negative, Steam Deck), and reviews to read in full |
+| **Update history** | Recent patch notes and announcements |
+
+Everything works with the gamepad, and store content follows your Steam client's
+language.
+
+It works on **non-Steam games** too, by matching them to a Steam store page
+automatically. For emulated games with no Steam page at all, it can get details,
+cover art and screenshots through
+[Hasheous](#metadata-and-artwork-for-emulated--non-steam-games), with no account
+needed. Your own free [IGDB credentials](#igdb-credentials-optional) are optional.
 
 ## How it works
 
@@ -149,13 +180,13 @@ game first so the game-specific options appear.
 - **Game page → Choose and reorder sections** — set each section (videos & screenshots,
   About, Features & details, Steam Deck, Reviews, Update history, Similar games) to Hidden,
   Collapsed or Expanded, and move it up or down with the arrows.
-- **Suggestions → Suggest a game on the home screen** (off by default) — starts the
+- **Suggestions → Suggest a game on the home screen** (on by default) — starts the
   home row with a well-reviewed game you own but have never played, and says which
   game it resembles: one you've played lately or one you've played a lot. There's a
   new one each time Steam starts and every 6 hours, never while you're using the home
   screen. **Show another** moves on now; **Don't suggest this game** keeps it out.
-  **Include Steam Family games** lets it, and Similar games, use games shared with
-  you.
+- **Suggestions → Include Steam Family games** (off by default) — lets the suggestion
+  and Similar games use games shared with you, not just your own.
 - **Shared device?** The section layout and Suggestions switches are separate for each
   Steam user, and suggestions come only from the signed-in user's games. Language,
   updates and IGDB credentials are shared by the whole device.
@@ -346,8 +377,8 @@ which part broke:
   render function or mutates its render output, so it doesn't corrupt the state of
   other library plugins (TabMaster, PlayTime, etc.). It only reads the page and
   injects from its own Decky-owned tree. The one exception is the home screen
-  suggestion, which is off by default: turned on, it puts one more game in the list
-  Steam's home row draws (see `src/homeCard.tsx`). If another plugin makes Steam rebuild the game
+  suggestion, which puts one more game in the list Steam's home row draws (see
+  `src/homeCard.tsx`). Turned off, it touches nothing. If another plugin makes Steam rebuild the game
   page (Quick User Switcher 1.0.0 does on every refresh), the store panel goes
   straight back into the rebuilt page instead of blinking out.
 - **Steam client fragility (test on-device).** The injection depends on Steam's
@@ -425,7 +456,7 @@ EnhancedGV/
     ├── library.ts           # reads the library (tags, play time, covers) from the Steam client
     ├── similarCore.ts       # which games are alike, and which to suggest (plain functions)
     ├── homePick.ts          # the home screen's suggestion, and when it changes
-    ├── homeCard.tsx         # puts it in Steam's home row (optional; the one render change)
+    ├── homeCard.tsx         # puts it in Steam's home row (the one render change)
     ├── api.ts               # callable() bindings to main.py
     ├── identity.ts          # reads game identity (Steam vs non-Steam shortcut)
     ├── steamUser.ts         # which Steam account is signed in

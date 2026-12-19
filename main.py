@@ -4102,9 +4102,11 @@ class Plugin:
             # The order sections show in; empty = the default order. The frontend
             # checks it (sectionOrder in sections.ts).
             "sectionOrder": [],
-            # Suggest a never-played game first on the home screen, and count
-            # Steam Family games as the user's library. Both opt-in.
-            "homePick": False,
+            # Suggest a never-played game first on the home screen. On unless
+            # the user turns it off; the frontend has no default of its own, so
+            # it stays off while the settings can't be read.
+            "homePick": True,
+            # Count Steam Family games as the user's library. Opt-in.
             "familyGames": False,
             # "auto" -> the frontend resolves it to the Steam client language /
             # region at fetch time (resolveLanguage/resolveCountry in lang.ts).
@@ -4304,7 +4306,10 @@ class Plugin:
             users = _users_of(before)
             key = _user_key(user)
             if key:
-                users[key] = {k: merged.pop(k) for k in USER_SETTINGS if k in merged}
+                # What wasn't sent stays as it was: a panel that saves before its
+                # settings have loaded mustn't turn a user's choice back around.
+                users[key] = {**users.get(key, {}),
+                              **{k: merged.pop(k) for k in USER_SETTINGS if k in merged}}
                 merged.update({k: before[k] for k in USER_SETTINGS if k in before})
             if users:
                 merged["users"] = users

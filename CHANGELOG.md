@@ -2,15 +2,21 @@
 
 ## v0.22.0
 
+This release helps you pick something to play from the games you already own. Both
+new features are on from the start, and each can be turned off.
+
 - **Similar games in your library.** A new section on the game page shows games
   you own that are like this one, with the tags they share and how long you've
   played them. Press A to open one. It's worked out on your device from the
   store tags Steam already keeps for your library, so your library isn't sent
   anywhere.
-- **A suggestion on the home screen (optional).** Turn on **Suggest a game on
-  the home screen** in Quick Access, and the home row starts with a well-reviewed
+  - To turn it off: Quick Access → EnhancedGV → **Choose and reorder sections** →
+    set Similar games to Hidden.
+- **A suggestion on the home screen.** The home row starts with a well-reviewed
   game you own but have never played. It says what it is and why: "Suggested
   because you're playing Hades II".
+  - To turn it off: Quick Access → EnhancedGV → **Suggest a game on the home
+    screen**. With it off, the plugin leaves Steam's home screen alone.
   - It follows what you've played lately and what you've played most, taking
     turns between them, and gives a small push to games that are installed, Deck
     Verified, or in Steam's own Play Next list.
@@ -22,8 +28,6 @@
     from Steam's Play Next stay out too.
   - The label stays on the game's art with CSS Loader themes that rearrange the
     home screen, such as Art Hero, and stands in for Steam's "New to library" badge.
-  - It's off by default, because it's the one feature that changes what Steam
-    itself draws.
 - **Put sections in your order.** **Choose and reorder sections** in Quick
   Access now has arrows to move each section up or down, videos and screenshots
   included.

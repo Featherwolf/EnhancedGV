@@ -9,9 +9,10 @@
       "library",
       "store",
       "media",
-      "reviews"
+      "reviews",
+      "discovery"
     ],
-    "description": "Enhanced Game View \u2014 brings the Steam store page onto your library game-detail page: trailers, screenshots, description, features, reviews, Steam Deck compatibility and update history, below the Play button.",
+    "description": "Find your next game in the library you already own. Suggests a game you've never played on the home screen, shows similar games you own, and puts trailers, screenshots, descriptions and reviews from the Steam store on each game's library page.",
     "image": "https://raw.githubusercontent.com/Featherwolf/EnhancedGV/main/screenshots/01-game-detail-summary.jpg"
   }
 }

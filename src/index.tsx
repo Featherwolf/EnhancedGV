@@ -14,7 +14,7 @@ export default definePlugin(() => {
   // Register the library app-page patch. This is the plugin's core function.
   const routePatch = patchLibraryApp();
 
-  // The home screen suggestion: does nothing until the user turns it on.
+  // The home screen suggestion: does nothing while the user has it turned off.
   const unfollow = followSettings((s) => {
     applyHomePickSettings(s);
     retryHomeCard();

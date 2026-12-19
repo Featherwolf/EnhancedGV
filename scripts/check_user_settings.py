@@ -59,15 +59,16 @@ put({"sections": {"news": False}, "expanded": {"reviews": True}, "language": "au
 check("settings from before 0.22.0 are everyone's starting point",
       all(get(u)["sections"]["news"] is False and get(u)["expanded"]["reviews"] is True
           for u in (ANA, BEN, "")))
-check("suggestions start off for everyone", not any(get(u)["homePick"] for u in (ANA, BEN)))
+check("the home suggestion starts on for everyone", all(get(u)["homePick"] for u in (ANA, BEN, "")))
+check("Steam Family games start out", not any(get(u)["familyGames"] for u in (ANA, BEN)))
 
-save(ANA, homePick=True, familyGames=True, sectionOrder=["news", "media"],
+save(ANA, homePick=False, familyGames=True, sectionOrder=["news", "media"],
      sections={**get(ANA)["sections"], "news": True, "deck": False})
 ana = get(ANA)
-check("a user's choices stick", ana["homePick"] and ana["familyGames"]
+check("a user's choices stick, turning the suggestion off included", not ana["homePick"] and ana["familyGames"]
       and ana["sectionOrder"] == ["news", "media"] and ana["sections"]["deck"] is False)
 ben = get(BEN)
-check("another user doesn't get them", not ben["homePick"] and not ben["familyGames"]
+check("another user doesn't get them", ben["homePick"] and not ben["familyGames"]
       and ben["sectionOrder"] == [] and ben["sections"]["deck"] is True and ben["sections"]["news"] is False)
 
 save(BEN, sectionOrder=["similar"], sections={**ben["sections"], "media": False})
@@ -84,7 +85,10 @@ check("and is never returned, for any user",
 check("nor is the list of users", not any("users" in get(u) for u in (ANA, BEN, "")))
 
 before = on_disk()["users"]
-put({**get(BEN), "users": {ANA: {"homePick": False}}}, BEN)
+put({k: v for k, v in get(ANA).items() if k not in main.USER_SETTINGS}, ANA)
+check("a save from before the settings loaded doesn't turn it back on",
+      get(ANA)["homePick"] is False and on_disk()["users"][ANA] == before[ANA])
+put({**get(BEN), "users": {ANA: {"homePick": True}}}, BEN)
 check("one user can't write another's entry", on_disk()["users"][ANA] == before[ANA])
 for bad in ("../x", "0", "abc", "-1", "9" * 21, "١٢٣", None, {}):
     put({**get(), "homePick": False}, bad)
@@ -92,7 +96,7 @@ check("a bad account name never becomes an entry", set(on_disk()["users"]) == {A
       sorted(on_disk()["users"]))
 asyncio.run(P.clear_igdb_credentials())
 check("removing the credentials keeps each user's choices",
-      "igdbClientSecret" not in on_disk() and get(ANA)["homePick"] and get(BEN)["sectionOrder"] == ["similar"])
+      "igdbClientSecret" not in on_disk() and not get(ANA)["homePick"] and get(BEN)["sectionOrder"] == ["similar"])
 
 picks = lambda user: asyncio.run(P.get_home_pick(user))
 pick = lambda user, state: asyncio.run(P.set_home_pick(user, state))
