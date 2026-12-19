@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.22.0
+
+- **Similar games in your library.** A new section on the game page shows games
+  you own that are like this one, with the tags they share and how long you've
+  played them. Press A to open one. It's worked out on your device from the
+  store tags Steam already keeps for your library, so your library isn't sent
+  anywhere.
+- **A suggestion on the home screen (optional).** Turn on **Suggest a game on
+  the home screen** in Quick Access, and the home row starts with a well-reviewed
+  game you own but have never played. It says what it is and why: "Suggested
+  because you played Hades II".
+  There's a new one each day, and **Show another** in Quick Access moves on to
+  the next. It's off by default, because it's the one feature that changes
+  what Steam itself draws.
+- **Put sections in your order.** **Choose and reorder sections** in Quick
+  Access now has arrows to move each section up or down, videos and screenshots
+  included.
+- **Made for a shared Deck.** Similar games and suggestions come from the library
+  and play history of whoever is signed in to Steam. Each Steam user has their own
+  section layout, suggestion and switches; the layout you have now is everyone's
+  starting point. Language, updates and IGDB stay the same for the whole device.
+- **Steam Family games stay out of both** unless you turn on **Include Steam
+  Family games**.
+
 ## v0.21.2
 
 - **Every connection checks the server's certificate.** Two rare paths used

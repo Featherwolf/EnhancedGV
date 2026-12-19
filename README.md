@@ -27,9 +27,10 @@ Injected into the scrollable content area beneath the hero/Play button:
 | **Steam Deck compatibility** | deck report | Verified/Playable/Unsupported + reviewer notes |
 | **Reviews** | `ajaxappreviews` | All-time / recent / Steam Deck players' / localized scores, positive %, filter chips (All, Positive, Negative, Steam Deck), selectable review cards (A to read in full) |
 | **Update history** | `ISteamNews` | Recent patch notes / announcements (tap to read) |
+| **Similar games** | Steam client | Games in your library like this one, with the tags they share |
 
 Everything is gamepad-navigable, each section is collapsible, and store content
-follows your Steam client's language. Section visibility, default-expanded state,
+follows your Steam client's language. Section visibility, order, default-expanded state,
 per-game matching, and cache clearing are controlled from the plugin's **Quick
 Access** panel.
 
@@ -45,8 +46,9 @@ Access** panel.
 ## How it works
 
 - **Frontend** (`src/`, TypeScript/React via `@decky/api` + `@decky/ui`):
-  deliberately **does not patch Steam's render function or mutate its render
-  output** — so it coexists cleanly with other library plugins. Instead it mounts
+  on the game page it deliberately **does not patch Steam's render function or
+  mutate its render output** — so it coexists cleanly with other library plugins.
+  Instead it mounts
   one component in Decky's own tree (`addGlobalComponent`), finds the visible app
   page in the DOM, reads that page's app ID from its React fiber, and
   `createPortal`s `<StorePanel/>` into a host `<div>` placed just below the header
@@ -144,9 +146,17 @@ game first so the game-specific options appear.
 
 ### After installing
 
-- **Game page → Choose sections** — set each section (videos & screenshots,
-  About, Features & details, Steam Deck, Reviews, Update history) to Hidden,
-  Collapsed or Expanded.
+- **Game page → Choose and reorder sections** — set each section (videos & screenshots,
+  About, Features & details, Steam Deck, Reviews, Update history, Similar games) to Hidden,
+  Collapsed or Expanded, and move it up or down with the arrows.
+- **Suggestions → Suggest a game on the home screen** (off by default) — starts the
+  home row with a well-reviewed game you own but have never played, and says which
+  game you've played it resembles. A new one each day; **Show another** moves on.
+  **Include Steam Family games** lets it, and Similar games, use games shared with
+  you.
+- **Shared device?** The section layout and Suggestions switches are separate for each
+  Steam user, and suggestions come only from the signed-in user's games. Language,
+  updates and IGDB credentials are shared by the whole device.
 - **Store language** follows your Steam client language automatically (there's no
   in-app language picker); **Troubleshooting → Show diagnostics** shows the
   language it detected.
@@ -330,10 +340,12 @@ which part broke:
 
 ## Notes & limits
 
-- **Plays nicely with other plugins.** EnhancedGV never patches Steam's render
-  function or mutates its render output, so it doesn't corrupt the state of other
-  library plugins (TabMaster, PlayTime, etc.). It only reads the page and injects
-  from its own Decky-owned tree. If another plugin makes Steam rebuild the game
+- **Plays nicely with other plugins.** On the game page, EnhancedGV never patches Steam's
+  render function or mutates its render output, so it doesn't corrupt the state of
+  other library plugins (TabMaster, PlayTime, etc.). It only reads the page and
+  injects from its own Decky-owned tree. The one exception is the home screen
+  suggestion, which is off by default: turned on, it puts one more game in the list
+  Steam's home row draws (see `src/homeCard.tsx`). If another plugin makes Steam rebuild the game
   page (Quick User Switcher 1.0.0 does on every refresh), the store panel goes
   straight back into the rebuilt page instead of blinking out.
 - **Steam client fragility (test on-device).** The injection depends on Steam's
@@ -406,14 +418,20 @@ EnhancedGV/
     ├── patchLibraryApp.tsx  # app-page injection (Decky-owned portal, no render-fn patching)
     ├── navBridge.ts         # re-provides Steam's gamepad-focus context to the panel
     ├── earlyNav.ts          # replays a D-pad press made before the panel landed
+    ├── sections.ts          # the game page's sections and their order
+    ├── library.ts           # reads the library (tags, play time, covers) from the Steam client
+    ├── similarCore.ts       # which games are alike, and which to suggest (plain functions)
+    ├── homePick.ts          # the home screen's daily suggestion
+    ├── homeCard.tsx         # puts it in Steam's home row (optional; the one render change)
     ├── api.ts               # callable() bindings to main.py
     ├── identity.ts          # reads game identity (Steam vs non-Steam shortcut)
+    ├── steamUser.ts         # which Steam account is signed in
     ├── matches.ts           # non-Steam match-change pub/sub
     ├── lang.ts              # Steam-language detection
     ├── dashPlayer.ts        # MSE DASH player for manifest-only trailers
     ├── diag.ts / focus.ts   # diagnostics + gamepad-focus helpers
     ├── types.ts             # shared TS types
-    ├── hooks/               # useAppData, useResolvedGame
+    ├── hooks/               # useAppData, useResolvedGame, useSimilar
     └── components/          # StorePanel, MediaGallery, section components, QAM settings, modals
 ```
 

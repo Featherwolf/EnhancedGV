@@ -35,10 +35,11 @@ import { providerLabel } from "../providers";
 import { PatchNotesModal } from "./PatchNotesModal";
 import { VersionPickerModal } from "./VersionPickerModal";
 import { SectionsModal, sectionSummary } from "./SectionsModal";
+import { currentPick, onPickChange, refreshPick } from "../homePick";
 import { canInstallInPlace, installRelease } from "../updater";
 import { onMatchChanged, emitMatchChanged } from "../matches";
 import { resolveLanguage, resolveCountry, languageDiag } from "../lang";
-import { primeSettings, clearFrontendCache, getFetchInfo } from "../hooks/useAppData";
+import { followSettings, primeSettings, clearFrontendCache, getFetchInfo } from "../hooks/useAppData";
 import {
   getDiag,
   subscribeDiag,
@@ -61,6 +62,7 @@ const DEFAULTS: PluginSettings = {
     reviews: true,
     news: true,
     deck: true,
+    similar: true,
   },
   expanded: { ...DEFAULT_EXPANDED },
   language: "auto",
@@ -120,6 +122,60 @@ function Hint({ children, color }: { children: ReactNode; color?: string }) {
     >
       {children}
     </div>
+  );
+}
+
+// The home screen suggestion, and whose games count as the library.
+function Suggestions({
+  settings,
+  persist,
+}: {
+  settings: PluginSettings;
+  persist: (next: PluginSettings) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [pick, setPick] = useState(currentPick);
+  useEffect(() => {
+    const off = onPickChange(() => setPick(currentPick()));
+    // Steam may still have been loading the library when the plugin started.
+    if (!currentPick()) refreshPick();
+    return off;
+  }, []);
+  return (
+    <PanelSection title={t("settings.suggestions")}>
+      <PanelSectionRow>
+        <ToggleField
+          label={t("settings.homePick")}
+          description={t("settings.homePickDesc")}
+          checked={!!settings.homePick}
+          onChange={(v: boolean) => void persist({ ...settings, homePick: v })}
+        />
+      </PanelSectionRow>
+      {!!settings.homePick && (
+        <PanelSectionRow>
+          <Hint>
+            {pick
+              ? t("settings.homePickToday", { name: pick.game.name, because: pick.because.name })
+              : t("settings.homePickNone")}
+          </Hint>
+        </PanelSectionRow>
+      )}
+      {!!settings.homePick && pick && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={() => refreshPick(1)}>
+            {t("settings.homePickAnother")}
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
+      <PanelSectionRow>
+        <ToggleField
+          label={t("settings.familyGames")}
+          description={t("settings.familyGamesDesc")}
+          checked={!!settings.familyGames}
+          onChange={(v: boolean) => void persist({ ...settings, familyGames: v })}
+        />
+      </PanelSectionRow>
+    </PanelSection>
   );
 }
 
@@ -628,6 +684,9 @@ export function QuickAccessSettings() {
     };
   }, []);
 
+  // Someone else signing in to Steam while this is open brings their settings.
+  useEffect(() => followSettings((s) => setLocal((cur) => ({ ...cur, ...s }))), []);
+
   // The automatic update check must wait for the SAVED settings: running it
   // from the initial DEFAULTS closure checked the stable channel even when the
   // user had the beta channel on, and nothing re-ran it once settings loaded.
@@ -788,6 +847,8 @@ export function QuickAccessSettings() {
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+
+      <Suggestions settings={settings} persist={persist} />
 
       <PanelSection title={t("settings.nonSteamGames")}>
         <PanelSectionRow>

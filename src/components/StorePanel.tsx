@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Focusable } from "@decky/ui";
 import { useAppData } from "../hooks/useAppData";
 import { useResolvedGame } from "../hooks/useResolvedGame";
+import { useSimilar } from "../hooks/useSimilar";
 import { steamAppidOf, providerLabel } from "../providers";
 import { CENTER_ON_FOCUS, FOCUS_SCROLL_MARGIN, focusFirstStop } from "../focus";
 import {
@@ -16,10 +17,12 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { MediaHero } from "./MediaGallery";
 import { SkeletonPanel, SectionLoading } from "./SkeletonPanel";
 import { DEFAULT_EXPANDED } from "../types";
+import { sectionOrder } from "../sections";
 import { DescriptionSection } from "./DescriptionSection";
 import { FeaturesSection } from "./FeaturesSection";
 import { ReviewsSection } from "./ReviewsSection";
 import { NewsSection } from "./NewsSection";
+import { SimilarSection } from "./SimilarSection";
 import { DeckCompatBadge, DeckCompatDetails, categoryLabel } from "./DeckCompatBadge";
 import { useTranslation } from "../i18n";
 
@@ -173,6 +176,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
   // Steam appid backing this panel (for the reviews chip-filter fetch only) — null
   // for a non-Steam provider, whose reviews section is {ok:false} and never fetches.
   const steamAppid = steamAppidOf(fetchRef);
+  const similar = useSimilar(appid, fetchRef, settings.sections.similar, !!settings.familyGames);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // True while the panel has no store content yet (resolving / loading /
@@ -272,7 +276,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       <Focusable ref={rootRef} style={CONTAINER_STYLE}>
         {chromeHeader}
         <PlaceholderStop onFocusChange={(f) => (placeholderFocused.current = f)}>
-          <SkeletonPanel sections={settings.sections} />
+          <SkeletonPanel sections={settings.sections} order={sectionOrder(settings.sectionOrder)} />
         </PlaceholderStop>
         {fallback}
       </Focusable>
@@ -408,6 +412,15 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       defaultOpen: expanded.news,
       node: pending ? <SectionLoading lines={3} /> : failed ?? <NewsSection news={data.news} />,
     });
+  // Left out when the library has nothing alike, rather than an empty section.
+  if (sec.similar && similar?.length)
+    sections.push({
+      id: "similar",
+      title: t("store.sectionSimilar"),
+      subtitle: `${similar.length}`,
+      defaultOpen: expanded.similar,
+      node: <SimilarSection matches={similar} />,
+    });
 
   const header = (
     <div style={HEADER_STYLE}>
@@ -435,41 +448,49 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
   // the whole client down with it.
   const hasMedia = (d.movies?.length ?? 0) > 0 || (d.screenshots?.length ?? 0) > 0;
 
+  // The hero keeps its own look wherever the user puts it.
+  const media = !sec.media ? null : hasMedia ? (
+    <div key="media" style={{ margin: "2px 0 10px" }}>
+      <MediaHero movies={d.movies} screenshots={d.screenshots} />
+    </div>
+  ) : d.header_image ? (
+    // No trailers/screenshots (e.g. a non-Steam / Hasheous card) — show the
+    // header art/logo so the card isn't imageless.
+    <div key="media" style={{ margin: "2px 0 10px", textAlign: "center" }}>
+      <img
+        src={d.header_image}
+        alt={d.name}
+        style={{
+          maxWidth: "100%",
+          maxHeight: "clamp(120px, 22vh, 320px)",
+          objectFit: "contain",
+          borderRadius: 6,
+        }}
+      />
+    </div>
+  ) : null;
+
   return (
     <Focusable ref={rootRef} style={CONTAINER_STYLE}>
       {header}
       {shortDesc}
-      {sec.media && hasMedia && (
-        <div style={{ margin: "2px 0 10px" }}>
-          <MediaHero movies={d.movies} screenshots={d.screenshots} />
-        </div>
-      )}
-      {sec.media && !hasMedia && d.header_image && (
-        // No trailers/screenshots (e.g. a non-Steam / Hasheous card) — show the
-        // header art/logo so the card isn't imageless.
-        <div style={{ margin: "2px 0 10px", textAlign: "center" }}>
-          <img
-            src={d.header_image}
-            alt={d.name}
-            style={{
-              maxWidth: "100%",
-              maxHeight: "clamp(120px, 22vh, 320px)",
-              objectFit: "contain",
-              borderRadius: 6,
-            }}
-          />
-        </div>
-      )}
-      {sections.map((s) => (
-        <CollapsibleSection
-          key={s.id}
-          title={s.title}
-          subtitle={s.subtitle}
-          defaultOpen={s.defaultOpen}
-        >
-          {s.node}
-        </CollapsibleSection>
-      ))}
+      {sectionOrder(settings.sectionOrder).map((key) => {
+        if (key === "media") return media;
+        const s = sections.find((x) => x.id === key);
+        return (
+          s && (
+            <CollapsibleSection
+              key={s.id}
+              title={s.title}
+              subtitle={s.subtitle}
+              defaultOpen={s.defaultOpen}
+            >
+              {s.node}
+            </CollapsibleSection>
+          )
+        );
+      })}
     </Focusable>
   );
 }
+

@@ -1,0 +1,89 @@
+// The user's library as Steam's client already holds it: tags, play time, review
+// score and cover for every game. Nothing here goes over the network. Every read
+// is guarded: these are Steam internals, and a missing one must mean "no
+// suggestions", never an error in Steam's UI.
+import type { LibGame } from "./similarCore";
+
+type AnyObj = any;
+
+const APP_TYPE_GAME = 1;
+const DECK_UNSUPPORTED = 1;
+
+const stores = () =>
+  window as unknown as { appStore?: AnyObj; collectionStore?: AnyObj; playNextStore?: AnyObj };
+
+/** The signed-in user's games, hidden ones left out. Steam Family games only if asked. */
+export function readLibrary(family: boolean): LibGame[] {
+  const games: LibGame[] = [];
+  try {
+    const { appStore, collectionStore } = stores();
+    // Asked as one list: asking about each game in turn took 200 times longer.
+    const hidden = new Set(
+      (collectionStore?.GetCollection?.("hidden")?.allApps ?? []).map((a: AnyObj) => a.appid),
+    );
+    for (const a of appStore?.allApps ?? []) {
+      if (a?.app_type !== APP_TYPE_GAME || hidden.has(a.appid)) continue;
+      if (!family && a.BIsBorrowed?.()) continue;
+      games.push({
+        id: a.appid,
+        name: String(a.display_name ?? ""),
+        tags: Array.from((a.store_tag ?? []) as Iterable<number>),
+        minutes: a.minutes_playtime_forever ?? 0,
+        lastPlayed: a.rt_last_time_played ?? 0,
+        reviewPct: a.review_percentage_with_bombs ?? 0,
+        suggestible: !a.vr_only && a.steam_deck_compat_category !== DECK_UNSUPPORTED,
+      });
+    }
+  } catch {
+    /* Steam's stores changed shape: no suggestions */
+  }
+  return games;
+}
+
+/** One library game's store tags, strongest first; [] when Steam has none. */
+export function libraryTags(appid: number): number[] {
+  try {
+    const a = stores().appStore?.GetAppOverviewByAppID?.(appid);
+    return Array.from((a?.store_tag ?? []) as Iterable<number>);
+  } catch {
+    return [];
+  }
+}
+
+/** A store tag's name in the Steam client's language, "" if unknown. */
+export function tagName(tag: number): string {
+  try {
+    return String(stores().appStore?.GetLocalizationForStoreTag?.(tag) ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Where the game's portrait cover may be, best first: the user's own art, then
+ * the client's local copies, then Steam's image server.
+ */
+export function coverUrls(appid: number): string[] {
+  try {
+    const { appStore } = stores();
+    const a = appStore?.GetAppOverviewByAppID?.(appid);
+    if (!a) return [];
+    return [
+      appStore.GetCustomVerticalCapsuleURLs?.(a),
+      appStore.GetCachedVerticalCapsuleURL?.(a),
+      appStore.GetVerticalCapsuleURLForApp?.(a),
+    ].flat().filter((u): u is string => typeof u === "string" && !!u);
+  } catch {
+    return [];
+  }
+}
+
+/** Steam's own Play Next suggestions, if the client has already fetched them. */
+export function playNextIds(): number[] {
+  try {
+    const ids = stores().playNextStore?.m_cachedPlayNext?.appids;
+    return Array.isArray(ids) ? [...ids] : [];
+  } catch {
+    return [];
+  }
+}

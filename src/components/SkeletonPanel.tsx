@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { SectionToggles } from "../types";
+import type { SectionKey } from "../sections";
 
 // Store-shaped animated placeholder shown while data loads: hero block,
 // thumbnail strip, description lines, and one bar per enabled section — sized
@@ -43,11 +44,11 @@ export function SectionLoading({ lines = 3 }: { lines?: number }) {
   );
 }
 
-export function SkeletonPanel({ sections }: { sections: SectionToggles }) {
-  const sectionBars =
-    [sections.about, sections.features, sections.deck, sections.reviews, sections.news].filter(
-      Boolean
-    ).length || 3;
+export function SkeletonPanel({ sections, order }: { sections: SectionToggles; order: SectionKey[] }) {
+  const shown = order.filter((k) => sections[k]);
+  // The hero only leads the page if nothing was moved above it.
+  const heroFirst = shown[0] === "media";
+  const sectionBars = shown.filter((k) => k !== "media").length || 3;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -56,7 +57,7 @@ export function SkeletonPanel({ sections }: { sections: SectionToggles }) {
       {/* short-description line */}
       <Skel style={{ width: "72%", height: 14 }} />
 
-      {sections.media && (
+      {heroFirst && (
         <>
           {/* hero */}
           <Skel
