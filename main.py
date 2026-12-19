@@ -268,7 +268,7 @@ HASHEOUS_IGDB_MAX_SEARCHES = 3
 # the wrong thing by a previous build does not have to hunt down every game and
 # press Re-detect by hand. MANUAL and CLEARED records are never touched — those
 # are decisions, not guesses.
-MATCH_GENERATION = 3   # 3: an IGDB edition match leads to its game
+MATCH_GENERATION = 4   # 4: a game IGDB's search leaves out is found through its add-ons
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -3735,9 +3735,12 @@ class Plugin:
                     continue
                 # IGDB's search already orders by relevance; pull an exact title
                 # forward, and a game ahead of its DLC, bundles and editions.
+                # With nothing but add-ons, one that names its game goes first:
+                # "Super Smash Bros. Ultimate" came back as only mods of it and
+                # a DLC bundle, and the bundle names no game to go on to.
                 best = sorted(games, key=lambda g: (
                     _norm_title(_igdb_pick(g, "name")) != nt, _igdb_is_addon(g),
-                    _igdb_parent_id(g) > 0))[0]
+                    (_igdb_parent_id(g) > 0) != _igdb_is_addon(g)))[0]
                 # An edition or an add-on stands for its game, whose listing has
                 # the screenshots and the description: "Super Smash Bros.
                 # Ultimate" on the Switch came back as only its Special Edition
