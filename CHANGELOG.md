@@ -39,6 +39,10 @@
   - The download is about a quarter of the size.
 - **Fixed:** rows of thumbnails, reviews and covers made Steam log an error each
   time a game page opened.
+- **Fixed:** an emulated game could show one of its DLC packs instead, when IGDB's
+  search left the game itself out (Super Smash Bros. Ultimate on the Switch). Games
+  matched before are checked again the next time you open them; matches you chose
+  yourself stay as they are.
 
 ## v0.21.2
 
