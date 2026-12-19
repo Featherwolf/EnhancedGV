@@ -15,9 +15,10 @@
 //     exactly what Steam returned;
 //   * the game page, where other plugins patch too, is not involved.
 import { cloneElement, useCallback, useEffect, useMemo, useReducer } from "react";
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import { currentPick, homePickOn, onPickChange, refreshPick } from "./homePick";
 import { rowWithPick } from "./similarCore";
+import type { Pick } from "./similarCore";
 import { useTranslation } from "./i18n";
 
 type AnyObj = any;
@@ -36,6 +37,10 @@ const isRow = (p: AnyObj): boolean =>
   Array.isArray(p?.games) && "onItemFocus" in p && "showFeaturedItem" in p && !("name" in p);
 const isBackdrop = (p: AnyObj): boolean => Array.isArray(p?.games) && "refOnItemFocus" in p;
 
+// Titles without their trademark signs, which only take room here.
+const why = (t: ReturnType<typeof useTranslation>["t"], pick: Pick): string =>
+  t("home.because", { name: pick.because.name.replace(/[™®©]/g, "") });
+
 function Reason() {
   const { t } = useTranslation();
   const pick = currentPick();
@@ -48,24 +53,40 @@ function Reason() {
         // the flow it pushed the card down; above the card, the row cuts it off.
         position: "absolute",
         top: -2,
-        left: "50%",
+        // Centred on the art: Steam's card is that plus a 12px gap on its right.
+        left: "calc(50% - 6px)",
         transform: "translateX(-50%)",
         zIndex: 10,
-        maxWidth: "90%",
+        // As wide as the text, up to the art less a margin, and never so wide that a
+        // wrapped title sits in a mostly empty bar. (Without a width of its own it
+        // would wrap at half the card, all the room there is right of `left`.)
+        width: "max-content",
+        maxWidth: "min(380px, calc(100% - 24px))",
         boxSizing: "border-box",
-        padding: "3px 12px",
+        padding: "3px 10px",
         background: "#1a9fff",
-        color: "#fff",
         boxShadow: "0 2px 6px rgba(0,0,0,0.5)",
-        fontSize: 13,
-        fontWeight: 700,
-        lineHeight: "18px",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
       }}
     >
-      {t("home.because", { name: pick.because.name })}
+      <div
+        style={{
+          // Long titles wrap rather than lose their end. The card is wide when it
+          // leads the row, but a narrow portrait one behind a running game.
+          display: "-webkit-box",
+          WebkitBoxOrient: "vertical",
+          WebkitLineClamp: 5,
+          overflow: "hidden",
+          overflowWrap: "anywhere",
+          textWrap: "balance",
+          textAlign: "center",
+          color: "#fff",
+          fontSize: 13,
+          fontWeight: 700,
+          lineHeight: "17px",
+        } as CSSProperties}
+      >
+        {why(t, pick)}
+      </div>
     </div>
   );
 }
@@ -106,10 +127,10 @@ function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
   }
   const carousel = Type(props);
   if (!pick || !carousel?.props || carousel.props.fnGetLabel) return carousel;
-  const why = t("home.because", { name: pick.because.name });
+  const spoken = why(t, pick);
   return cloneElement(carousel, {
     fnGetLabel: (appid: number) =>
-      appid === id ? { label: <Reason />, strLabelText: why } : { label: undefined, strLabelText: "" },
+      appid === id ? { label: <Reason />, strLabelText: spoken } : { label: undefined, strLabelText: "" },
   });
 }
 
