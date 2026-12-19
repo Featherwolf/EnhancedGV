@@ -10,10 +10,18 @@
 - **A suggestion on the home screen (optional).** Turn on **Suggest a game on
   the home screen** in Quick Access, and the home row starts with a well-reviewed
   game you own but have never played. It says what it is and why: "Suggested
-  because you played Hades II".
-  There's a new one each day, and **Show another** in Quick Access moves on to
-  the next. It's off by default, because it's the one feature that changes
-  what Steam itself draws.
+  because you're playing Hades II".
+  - It follows what you've played lately and what you've played most, taking
+    turns between them, and gives a small push to games that are installed, Deck
+    Verified, or in Steam's own Play Next list.
+  - There's a new one each time Steam starts and every 6 hours, but never while
+    you're using the home screen. Nothing repeats until everything that fits has
+    had a turn, and a game you start playing makes way for the next.
+  - **Show another** in Quick Access moves on right away. **Don't suggest this
+    game** keeps one out for good, and you can bring those back. Games you dismissed
+    from Steam's Play Next stay out too.
+  - It's off by default, because it's the one feature that changes what Steam
+    itself draws.
 - **Put sections in your order.** **Choose and reorder sections** in Quick
   Access now has arrows to move each section up or down, videos and screenshots
   included.
@@ -23,6 +31,14 @@
   starting point. Language, updates and IGDB stay the same for the whole device.
 - **Steam Family games stay out of both** unless you turn on **Include Steam
   Family games**.
+- **Faster and lighter.** The store content is asked for the moment you open a
+  game, rather than once its page has finished opening, so it shows up about half
+  a second sooner in our tests.
+  - Sections further down are built as you get near them, and the plugin no longer
+    measures the page while Steam is still drawing it, which caused short freezes.
+  - The download is about a quarter of the size.
+- **Fixed:** rows of thumbnails, reviews and covers made Steam log an error each
+  time a game page opened.
 
 ## v0.21.2
 

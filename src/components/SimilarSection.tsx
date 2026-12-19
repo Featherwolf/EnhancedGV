@@ -10,8 +10,9 @@ const WIDTH = "clamp(96px, 13vh, 176px)";
 // The library cover, moving on to the next place it may be when one is missing,
 // and to the game's name when none has it.
 function Cover({ game }: { game: LibGame }) {
+  const [urls] = useState(() => coverUrls(game.id));
   const [at, setAt] = useState(0);
-  const src = coverUrls(game.id)[at];
+  const src = urls[at];
   if (!src) {
     return <div style={{ padding: 8, fontSize: 12, whiteSpace: "normal" }}>{game.name}</div>;
   }
@@ -43,7 +44,7 @@ export function SimilarSection({ matches }: { matches: Match[] }) {
     <div>
       <Focusable
         // @ts-ignore Decky flow hint for horizontal gamepad navigation.
-        flow-children="horizontal"
+        flow-children="row"
         style={{ display: "flex", gap: 10, overflowX: "auto", padding: "3px 3px 8px" }}
       >
         {matches.map(({ game }, i) => (

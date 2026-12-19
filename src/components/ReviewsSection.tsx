@@ -262,7 +262,7 @@ export function ReviewsSection({
       {/* Filter chips: which reviews to show, always newest first */}
       <Focusable
         // @ts-ignore Decky flow hint for horizontal gamepad navigation.
-        flow-children="horizontal"
+        flow-children="row"
         style={{ display: "flex", gap: 6 }}
       >
         {CHIP_KEYS.map((c) => (

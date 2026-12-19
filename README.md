@@ -151,7 +151,9 @@ game first so the game-specific options appear.
   Collapsed or Expanded, and move it up or down with the arrows.
 - **Suggestions → Suggest a game on the home screen** (off by default) — starts the
   home row with a well-reviewed game you own but have never played, and says which
-  game you've played it resembles. A new one each day; **Show another** moves on.
+  game it resembles: one you've played lately or one you've played a lot. There's a
+  new one each time Steam starts and every 6 hours, never while you're using the home
+  screen. **Show another** moves on now; **Don't suggest this game** keeps it out.
   **Include Steam Family games** lets it, and Similar games, use games shared with
   you.
 - **Shared device?** The section layout and Suggestions switches are separate for each
@@ -421,7 +423,7 @@ EnhancedGV/
     ├── sections.ts          # the game page's sections and their order
     ├── library.ts           # reads the library (tags, play time, covers) from the Steam client
     ├── similarCore.ts       # which games are alike, and which to suggest (plain functions)
-    ├── homePick.ts          # the home screen's daily suggestion
+    ├── homePick.ts          # the home screen's suggestion, and when it changes
     ├── homeCard.tsx         # puts it in Steam's home row (optional; the one render change)
     ├── api.ts               # callable() bindings to main.py
     ├── identity.ts          # reads game identity (Steam vs non-Steam shortcut)

@@ -16,7 +16,10 @@ export interface LibGame {
   minutes: number; // played, all time
   lastPlayed: number; // unix seconds, 0 = never
   reviewPct: number; // positive reviews, 0 = too few to say
-  // Fine as a "play this next" suggestion: not hidden, VR-only or unsupported.
+  installed: boolean;
+  deckVerified: boolean;
+  // Fine as a "play this next" suggestion: not VR-only, unsupported on Deck, or
+  // turned down before.
   suggestible: boolean;
 }
 
@@ -26,17 +29,37 @@ export interface Match {
   shared: number[]; // shared tag ids, most telling first
 }
 
-export interface Pick extends Match {
-  because: LibGame; // the played game it resembles
+export interface Pick {
+  game: LibGame;
+  score: number; // likeness to `because`, 0..1
+  because: LibGame; // the played game it resembles most
+  playing: boolean; // that one was played in the last two weeks
 }
 
 const MIN_SIMILAR = 0.35;
 const MAX_SIMILAR = 12;
 const MIN_PICK = 0.5;
 const MIN_PICK_REVIEWS = 75;
-const MIN_SEED_MINUTES = 120;
+const DAY = 86_400;
+const PLAYING_DAYS = 14;
+// The games suggestions follow: what was played lately and what was played most.
+const RECENT = { games: 10, days: 120, minutes: 30 };
+const MOST = { games: 6, minutes: 120 };
 
 type Vec = Map<number, number>;
+
+// A library is the same few hundred games on every page, so what each one works out
+// to is kept: its tags' weights by id, its bare title by name.
+const vectors = new Map<number, { tags: number[]; v: Vec }>();
+function vectorOf(g: LibGame): Vec {
+  const known = vectors.get(g.id);
+  if (known?.tags.length === g.tags.length && known.tags.every((t, i) => t === g.tags[i])) {
+    return known.v;
+  }
+  const v = vector(g.tags);
+  vectors.set(g.id, { tags: g.tags, v });
+  return v;
+}
 
 function vector(tags: number[]): Vec {
   const v: Vec = new Map();
@@ -51,30 +74,35 @@ function vector(tags: number[]): Vec {
   return v;
 }
 
-function compare(a: Vec, b: Vec): { score: number; shared: number[] } {
-  const shared: [number, number][] = [];
+function likeness(a: Vec, b: Vec): number {
   let score = 0;
-  a.forEach((w, t) => {
-    const x = w * (b.get(t) ?? 0);
-    if (x > 0) {
-      score += x;
-      shared.push([t, x]);
-    }
-  });
-  shared.sort((p, q) => q[1] - p[1]);
-  return { score, shared: shared.map(([t]) => t) };
+  a.forEach((w, t) => (score += w * (b.get(t) ?? 0)));
+  return score;
+}
+
+// The tags both have, most telling first.
+function sharedTags(a: Vec, b: Vec): number[] {
+  const weight = (t: number) => (a.get(t) ?? 0) * (b.get(t) ?? 0);
+  return [...a.keys()].filter((t) => b.has(t)).sort((s, t) => weight(t) - weight(s));
 }
 
 // "Grand Theft Auto V Legacy" and "... V Enhanced" are one game to a player, so
 // neither is a suggestion for the other.
 const EDITION =
   /\b(the|of|edition|legacy|enhanced|remastered|remaster|definitive|complete|goty|game|year|hd|deluxe|ultimate|directors|cut|anniversary|special)\b/g;
-export function sameGame(a: string, b: string): boolean {
-  const key = (s: string) =>
-    s.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").replace(EDITION, " ")
+const titles = new Map<string, string>();
+function titleKey(s: string): string {
+  let k = titles.get(s);
+  if (k === undefined) {
+    k = s.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").replace(EDITION, " ")
       .replace(/\s+/g, " ").trim();
-  const k = key(a);
-  return !!k && k === key(b);
+    titles.set(s, k);
+  }
+  return k;
+}
+export function sameGame(a: string, b: string): boolean {
+  const k = titleKey(a);
+  return !!k && k === titleKey(b);
 }
 
 /** Library games most like one with `tags`, best first. `self` is left out. */
@@ -86,52 +114,123 @@ export function similarGames(
   if (!tags.length) return [];
   const v = vector(tags);
   return library
-    .filter((g) => g.id !== self.id && g.tags.length && !sameGame(g.name, self.name))
-    .map((game) => ({ game, ...compare(v, vector(game.tags)) }))
+    .filter((g) => g.id !== self.id && g.tags.length > 0 && !sameGame(g.name, self.name))
+    .map((game) => ({ game, score: likeness(v, vectorOf(game)) }))
     .filter((m) => m.score >= MIN_SIMILAR)
     .sort((a, b) => b.score - a.score || b.game.reviewPct - a.game.reviewPct)
-    .slice(0, MAX_SIMILAR);
+    .slice(0, MAX_SIMILAR)
+    .map((m) => ({ ...m, shared: sharedTags(v, vectorOf(m.game)) }));
 }
 
 /**
- * Never-played games worth suggesting, best first, each with the played game it
- * resembles most. Only well-reviewed games close to one the user has put real
- * time into; more time there, better reviews, and a place in Steam's own Play
- * Next list (`playNext`) all move a game up.
+ * The played games suggestions follow, most important first: two of the latest
+ * for each of the most played, so both count and the latest count for more. Over
+ * a real library's play dates, that found as many games the user went on to play
+ * as ranking everything by hours did, and what was played lately told the most.
  */
-export function homePicks(library: LibGame[], playNext: number[] = []): Pick[] {
-  const seeds = library
-    .filter((g) => g.minutes >= MIN_SEED_MINUTES && g.tags.length)
-    .map((g) => ({ g, v: vector(g.tags), love: Math.min(1, Math.log10(g.minutes / 60 + 1) / 1.7) }));
-  const boosted = new Set(playNext);
-  const picks: (Pick & { rank: number })[] = [];
-  for (const game of library) {
-    if (!game.suggestible || game.minutes > 0 || game.lastPlayed > 0) continue;
-    if (!game.tags.length || game.reviewPct < MIN_PICK_REVIEWS) continue;
-    const v = vector(game.tags);
-    let best: (Pick & { rank: number }) | null = null;
-    for (const { g, v: sv, love } of seeds) {
-      const { score, shared } = compare(v, sv);
-      if (score < MIN_PICK || sameGame(game.name, g.name)) continue;
-      const rank =
-        score * (0.6 + 0.4 * love) * (0.6 + (0.4 * game.reviewPct) / 100) *
-        (boosted.has(game.id) ? 1.1 : 1);
-      if (!best || rank > best.rank) best = { game, because: g, score, shared, rank };
-    }
-    if (best) picks.push(best);
+export function favourites(library: LibGame[], now: number): LibGame[] {
+  const recent = library
+    .filter((g) => g.minutes >= RECENT.minutes && now - g.lastPlayed < RECENT.days * DAY)
+    .sort((a, b) => b.lastPlayed - a.lastPlayed)
+    .slice(0, RECENT.games);
+  const most = library
+    .filter((g) => g.minutes >= MOST.minutes)
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, MOST.games);
+  const out = new Set<LibGame>();
+  const next = (from: LibGame[]) => {
+    let g = from.shift();
+    while (g && (!g.tags.length || out.has(g))) g = from.shift();
+    if (g) out.add(g);
+  };
+  while (recent.length || most.length) {
+    next(recent);
+    next(recent);
+    next(most);
   }
-  return picks.sort((a, b) => b.rank - a.rank || a.game.id - b.game.id);
+  return [...out];
 }
 
-const POOL = 30;
+/**
+ * Never-played games worth suggesting, in the order to suggest them. Each belongs
+ * to the favourite it resembles most, which is the reason given for it, and the
+ * favourites take turns, so neither the reason nor the kind of game repeats.
+ * Within a favourite, better reviews, a likeness to several favourites, Steam's
+ * own Play Next list (`playNext`), being installed and being Deck Verified all
+ * move a game up. Once the favourites run out, every other game the user has
+ * played for a while gets its turn.
+ */
+export function homePicks(library: LibGame[], now: number, playNext: number[] = []): Pick[] {
+  const nextUp = new Set(playNext);
+  const played = new Set(
+    library.filter((g) => g.minutes > 0 || g.lastPlayed > 0).map((g) => titleKey(g.name)),
+  );
+  played.delete("");
+  let left = library
+    .filter(
+      (g) =>
+        g.suggestible && !g.minutes && !g.lastPlayed && g.tags.length > 0 &&
+        g.reviewPct >= MIN_PICK_REVIEWS && !played.has(titleKey(g.name)),
+    )
+    .map((game) => ({ game, v: vectorOf(game) }));
+
+  const turns = (seeds: LibGame[]): Pick[] => {
+    const groups = seeds.map((g) => ({ g, v: vectorOf(g), picks: [] as (Pick & { rank: number })[] }));
+    left = left.filter(({ game, v }) => {
+      const alike = groups.map((s) => ({ s, score: likeness(v, s.v) })).sort((a, b) => b.score - a.score);
+      const best = alike[0];
+      if (!best || best.score < MIN_PICK) return true;
+      const several = alike.slice(0, 4).reduce((sum, l) => sum + l.score, 0) / 4;
+      best.s.picks.push({
+        game,
+        because: best.s.g,
+        playing: now - best.s.g.lastPlayed < PLAYING_DAYS * DAY,
+        score: best.score,
+        rank:
+          (best.score + several / 2) * (0.6 + (0.4 * game.reviewPct) / 100) *
+          (nextUp.has(game.id) ? 1.1 : 1) * (game.installed ? 1.1 : 1) * (game.deckVerified ? 1.05 : 1),
+      });
+      return false;
+    });
+    for (const { picks } of groups) picks.sort((a, b) => b.rank - a.rank || a.game.id - b.game.id);
+    const out: Pick[] = [];
+    for (let i = 0; groups.some((s) => i < s.picks.length); i++) {
+      for (const { picks } of groups) if (i < picks.length) out.push(picks[i]);
+    }
+    return out;
+  };
+
+  const first = favourites(library, now);
+  const rest = library
+    .filter((g) => g.minutes >= MOST.minutes && g.tags.length && !first.includes(g))
+    .sort((a, b) => b.lastPlayed - a.lastPlayed);
+  return [...turns(first), ...turns(rest)];
+}
 
 /**
- * The pick for `day` (a running day number), moved on by `skip` presses of
- * "Show another": one of the best POOL, a different one each day.
+ * The one to suggest next: the first not `shown` yet. When all have been, the one
+ * shown longest ago (`shown` runs from oldest to newest).
  */
-export function pickForDay(picks: Pick[], day: number, skip: number): Pick | null {
-  const n = Math.min(POOL, picks.length);
-  return n ? picks[(day + skip) % n] : null;
+export function nextPick(picks: Pick[], shown: number[]): Pick | null {
+  const when = new Map(shown.map((id, i) => [id, i]));
+  let oldest: Pick | null = null;
+  for (const p of picks) {
+    const at = when.get(p.game.id);
+    if (at === undefined) return p;
+    if (!oldest || at < (when.get(oldest.game.id) as number)) oldest = p;
+  }
+  return oldest;
+}
+
+const CYCLE_MS = 6 * 3_600_000;
+
+/**
+ * Time for another suggestion: Steam has started since (`start` is when the
+ * running client did), or it has been up for 6 hours. A clock set back counts.
+ */
+export function pickDue(saved: { at?: number; start?: number }, now: number, start: number): boolean {
+  const age = now - (saved.at ?? 0);
+  return saved.start !== start || age >= CYCLE_MS || age < 0;
 }
 
 /**

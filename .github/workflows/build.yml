@@ -157,8 +157,10 @@ jobs:
           # the store's build names the folder after the submodule directory.)
           PLUGIN=EnhancedGV
           rm -rf "dist_pkg/$PLUGIN"
-          mkdir -p "dist_pkg/$PLUGIN"
-          cp -r dist "dist_pkg/$PLUGIN/dist"
+          mkdir -p "dist_pkg/$PLUGIN/dist"
+          # Without the source map: 1.9 MB that only developer tools would load,
+          # and nearly three quarters of the download.
+          sed '/^\/\/# sourceMappingURL=/d' dist/index.js > "dist_pkg/$PLUGIN/dist/index.js"
           cp main.py plugin.json package.json decky.pyi LICENSE README.md CHANGELOG.md "dist_pkg/$PLUGIN/"
           if [ -n "${HASHEOUS_CLIENT_API_KEY}" ]; then
             printf '%s' "${HASHEOUS_CLIENT_API_KEY}" > "dist_pkg/$PLUGIN/hasheous_client_key"

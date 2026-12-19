@@ -14,9 +14,9 @@
 //   * Steam's elements are copied, never mutated, and any error falls back to
 //     exactly what Steam returned;
 //   * the game page, where other plugins patch too, is not involved.
-import { cloneElement, useCallback, useEffect, useMemo, useReducer } from "react";
+import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { CSSProperties, ReactElement } from "react";
-import { currentPick, homePickOn, onPickChange, refreshPick } from "./homePick";
+import { currentPick, cyclePick, homePickOn, onPickChange } from "./homePick";
 import { rowWithPick } from "./similarCore";
 import type { Pick } from "./similarCore";
 import { useTranslation } from "./i18n";
@@ -25,10 +25,13 @@ type AnyObj = any;
 
 const ORIGINAL = "__enhancedgvOriginal";
 const MAX_TRIES = 5;
+// How long after the last move someone still counts as using the home screen.
+const BUSY_MS = 60_000;
 
 // Steam's component that builds the row, once found and wrapped.
 let owner: AnyObj = null;
 let tries = 0;
+let movedAt = 0;
 // The app focused in the row, and who redraws when that changes.
 let focused = 0;
 const focusListeners = new Set<() => void>();
@@ -39,7 +42,9 @@ const isBackdrop = (p: AnyObj): boolean => Array.isArray(p?.games) && "refOnItem
 
 // Titles without their trademark signs, which only take room here.
 const why = (t: ReturnType<typeof useTranslation>["t"], pick: Pick): string =>
-  t("home.because", { name: pick.because.name.replace(/[™®©]/g, "") });
+  t(pick.playing ? "home.becausePlaying" : "home.because", {
+    name: pick.because.name.replace(/[™®©]/g, ""),
+  });
 
 function Reason() {
   const { t } = useTranslation();
@@ -95,14 +100,9 @@ function Reason() {
 function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
   const { t } = useTranslation();
   const [, redraw] = useReducer((x: number) => x + 1, 0);
+  // Home is opening: if it's time for another suggestion, have it before drawing.
+  useState(() => cyclePick(false));
   useEffect(() => onPickChange(redraw), []);
-  useEffect(() => {
-    if (!row) return;
-    // It may be a new day, or the pick may have been played. Not before home has
-    // drawn: the pick is usually still right.
-    const timer = setTimeout(refreshPick, 600);
-    return () => clearTimeout(timer);
-  }, [row]);
   const tell = el.props.onItemFocus;
   const onItemFocus = useCallback(
     (appid: number, ...rest: unknown[]) => {
@@ -114,6 +114,15 @@ function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
   );
   const pick = currentPick();
   const id = pick?.game.id;
+  // When the suggestion changes under the cursor, Steam keeps the focused card and
+  // swaps the game in it, so nothing says the focused game is another one: the old
+  // backdrop and heading would stay.
+  const before = useRef(id);
+  useEffect(() => {
+    const was = before.current;
+    before.current = id;
+    if (row && id && was && was !== id && focused === was) onItemFocus(id);
+  }, [id, row, onItemFocus]);
   const games = useMemo(
     () => (id ? rowWithPick(el.props.games, id) : el.props.games),
     [el.props.games, id],
@@ -195,13 +204,24 @@ function findRow(doc: Document, search: boolean): AnyObj {
   return null;
 }
 
-/**
- * Wrap Steam's home row if the card is on, home is showing and it isn't wrapped
- * yet. Called on focus moves, and on the heartbeat with `search`; cheap when
- * there is nothing to do.
- */
-export function tryHomeCard(doc: Document, search = false): void {
-  if (owner || !homePickOn() || !/\/library\/home/.test(window.location.pathname)) return;
+const onHome = (): boolean => /\/library\/home/.test(window.location.pathname);
+
+/** Focus moved somewhere in Steam's UI. */
+export function homeCardMoved(doc: Document): void {
+  movedAt = Date.now();
+  tryHomeCard(doc, false);
+}
+
+/** Every couple of seconds: move the suggestion along unless home is in use. */
+export function homeCardTick(doc: Document): void {
+  cyclePick(onHome() && Date.now() - movedAt < BUSY_MS);
+  tryHomeCard(doc, true);
+}
+
+// Wrap Steam's home row if the card is on, home is showing and it isn't wrapped
+// yet. Cheap when there is nothing to do.
+function tryHomeCard(doc: Document, search: boolean): void {
+  if (owner || !homePickOn() || !onHome()) return;
   if (search && ++tries > MAX_TRIES) return;
   try {
     let f = findRow(doc, search);

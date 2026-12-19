@@ -212,11 +212,11 @@ export function FocusableBlocks({
         /* autoplay policy / detached — poster still shows */
       }
     };
-    vids.forEach(kick);
     let io: IntersectionObserver | undefined;
     const IO = (win as unknown as { IntersectionObserver?: typeof IntersectionObserver })
       .IntersectionObserver;
     if (IO) {
+      // It reports every clip once right away, so only those in view ever start.
       io = new IO(
         (entries) => {
           entries.forEach((e) => {
@@ -234,6 +234,8 @@ export function FocusableBlocks({
         { threshold: 0.01 }
       );
       vids.forEach((v) => io!.observe(v));
+    } else {
+      vids.forEach(kick);
     }
     return () => {
       try {

@@ -35,13 +35,21 @@ import { providerLabel } from "../providers";
 import { PatchNotesModal } from "./PatchNotesModal";
 import { VersionPickerModal } from "./VersionPickerModal";
 import { SectionsModal, sectionSummary } from "./SectionsModal";
-import { currentPick, onPickChange, refreshPick } from "../homePick";
+import {
+  currentPick,
+  hiddenCount,
+  hidePick,
+  onPickChange,
+  refreshPick,
+  unhidePicks,
+} from "../homePick";
 import { canInstallInPlace, installRelease } from "../updater";
 import { onMatchChanged, emitMatchChanged } from "../matches";
 import { resolveLanguage, resolveCountry, languageDiag } from "../lang";
 import { followSettings, primeSettings, clearFrontendCache, getFetchInfo } from "../hooks/useAppData";
 import {
   getDiag,
+  measurePanel,
   subscribeDiag,
   getStoreRenders,
   getProbeCounters,
@@ -135,8 +143,12 @@ function Suggestions({
 }) {
   const { t } = useTranslation();
   const [pick, setPick] = useState(currentPick);
+  const [hidden, setHidden] = useState(hiddenCount);
   useEffect(() => {
-    const off = onPickChange(() => setPick(currentPick()));
+    const off = onPickChange(() => {
+      setPick(currentPick());
+      setHidden(hiddenCount());
+    });
     // Steam may still have been loading the library when the plugin started.
     if (!currentPick()) refreshPick();
     return off;
@@ -155,15 +167,32 @@ function Suggestions({
         <PanelSectionRow>
           <Hint>
             {pick
-              ? t("settings.homePickToday", { name: pick.game.name, because: pick.because.name })
+              ? t(pick.playing ? "settings.homePickNowPlaying" : "settings.homePickNow", {
+                  name: pick.game.name,
+                  because: pick.because.name,
+                })
               : t("settings.homePickNone")}
           </Hint>
         </PanelSectionRow>
       )}
       {!!settings.homePick && pick && (
+        <>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={() => refreshPick(true)}>
+              {t("settings.homePickAnother")}
+            </ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={hidePick}>
+              {t("settings.homePickHide")}
+            </ButtonItem>
+          </PanelSectionRow>
+        </>
+      )}
+      {!!settings.homePick && hidden > 0 && (
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => refreshPick(1)}>
-            {t("settings.homePickAnother")}
+          <ButtonItem layout="below" onClick={unhidePicks}>
+            {t("settings.homePickUnhide", { count: hidden })}
           </ButtonItem>
         </PanelSectionRow>
       )}
@@ -702,6 +731,7 @@ export function QuickAccessSettings() {
   useEffect(() => {
     if (!qamVisible || !showDiag) return;
     const iv = setInterval(() => {
+      measurePanel();
       setStoreRenders(getStoreRenders());
       setFetch(describeFetch());
       setProbes(getProbeCounters());

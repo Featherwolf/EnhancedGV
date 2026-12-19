@@ -1,76 +1,121 @@
-// The home screen's suggestion: one never-played game, a different one each day.
-// homeCard.tsx draws it; Quick Access turns it on and moves it along.
+// The home screen's suggestion: one never-played game at a time, a new one each
+// time Steam starts and every few hours. homeCard.tsx draws it; Quick Access turns
+// it on, moves it along and turns games down.
 //
 // Everything here belongs to one Steam account (`owner`). On a shared device,
 // nobody sees a pick made from someone else's library, or moves theirs along.
-import { playNextIds, readLibrary } from "./library";
-import { homePicks, pickForDay } from "./similarCore";
+import { minutesPlayed, playNextIds, readLibrary } from "./library";
+import { homePicks, nextPick, pickDue } from "./similarCore";
 import type { Pick } from "./similarCore";
 import { steamUser } from "./steamUser";
 import type { PluginSettings } from "./types";
 
-// What was picked today, so it stays put all day even as the ranking shifts, and
-// how often "Show another" was pressed. Kept in the Steam client, on the device,
-// one entry per account.
+// Kept in the Steam client, on the device, one entry per account.
 const storageKey = (): string => `enhancedgv.homePick.${owner}`;
 interface Saved {
-  day: number;
-  skip: number;
-  id: number;
+  id?: number; // the suggestion
+  at?: number; // when it was made
+  start?: number; // when the Steam client it was made in started
+  shown?: number[]; // what has been suggested, oldest first
+  hidden?: number[]; // "Don't suggest this game"
 }
+const RETRY_MS = 5 * 60_000; // with nothing to suggest, how often to look again
 
 let owner = "";
 let on = false;
 let family = false;
 let current: Pick | null = null;
+let triedAt = 0; // when a suggestion was last looked for
 const listeners = new Set<() => void>();
+// Later rather than now: a pick can be made while home is being drawn.
+const tell = () => queueMicrotask(() => listeners.forEach((l) => l()));
 
-const today = (): number =>
-  Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);
+// When this run of Steam's interface began: it changes when Steam starts (and when
+// Decky restarts the interface), not on waking from sleep or a plugin update.
+const clientStart = (): number => Math.round(window.performance?.timeOrigin ?? 0);
 
-function load(): Partial<Saved> {
+function load(): Saved {
   try {
-    return JSON.parse(window.localStorage.getItem(storageKey()) ?? "{}") ?? {};
+    const s = JSON.parse(window.localStorage.getItem(storageKey()) ?? "{}");
+    return s && typeof s === "object" ? s : {};
   } catch {
     return {};
+  }
+}
+
+function save(s: Saved): void {
+  try {
+    window.localStorage.setItem(storageKey(), JSON.stringify(s));
+  } catch {
+    /* storage full: it just isn't remembered */
   }
 }
 
 /** The suggestion is on for whoever is signed in right now. */
 export const homePickOn = (): boolean => on && !!owner && owner === steamUser();
 export const currentPick = (): Pick | null => (homePickOn() ? current : null);
+/** How many games the user has asked not to be suggested. */
+export const hiddenCount = (): number => (homePickOn() ? (load().hidden ?? []).length : 0);
 
 export function onPickChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
-/** Work out today's pick; `skip` more moves on to another. */
-export function refreshPick(skip = 0): void {
+/** Make sure the suggestion is right for now; with `another`, move on from it. */
+export function refreshPick(another = false): void {
   let next: Pick | null = null;
   if (homePickOn()) {
     const saved = load();
-    const day = today();
-    const total = (Number(saved.skip) || 0) + skip;
-    const picks = homePicks(readLibrary(family), playNextIds());
-    next =
-      (!skip && saved.day === day && picks.find((p) => p.game.id === saved.id)) ||
-      pickForDay(picks, day, total);
-    if (next) {
-      try {
-        window.localStorage.setItem(
-          storageKey(),
-          JSON.stringify({ day, skip: total, id: next.game.id }),
-        );
-      } catch {
-        /* storage full: today's pick just isn't remembered */
-      }
+    const hidden = saved.hidden ?? [];
+    const shown = saved.shown ?? [];
+    const now = Date.now();
+    const library = readLibrary(family);
+    // Steam is still loading the library just after it starts: look again soon.
+    triedAt = library.length ? now : 0;
+    const picks = homePicks(library, now / 1000, playNextIds()).filter(
+      (p) => !hidden.includes(p.game.id),
+    );
+    const keep = !another && !pickDue(saved, now, clientStart());
+    next = (keep && picks.find((p) => p.game.id === saved.id)) || nextPick(picks, shown);
+    if (next && !(keep && next.game.id === saved.id)) {
+      const id = next.game.id;
+      save({ id, at: now, start: clientStart(), shown: [...shown.filter((x) => x !== id), id], hidden });
     }
   }
   const changed =
     next?.game.id !== current?.game.id || next?.because.id !== current?.because.id;
   current = next;
-  if (changed) listeners.forEach((l) => l());
+  if (changed) tell();
+}
+
+/** Never suggest the current game again, and move on. */
+export function hidePick(): void {
+  const id = currentPick()?.game.id;
+  if (!id) return;
+  const saved = load();
+  save({ ...saved, hidden: [...(saved.hidden ?? []), id] });
+  refreshPick(true);
+}
+
+/** Let every game that was turned down be suggested again. */
+export function unhidePicks(): void {
+  save({ ...load(), hidden: [] });
+  refreshPick();
+  tell();
+}
+
+/**
+ * Move on when it's time, or when the user has played the suggestion. `busy` while
+ * the user is on the home screen and using it: then it waits, so the card never
+ * changes under them.
+ */
+export function cyclePick(busy: boolean): void {
+  if (busy || !homePickOn()) return;
+  const now = Date.now();
+  if (!current && now - triedAt < RETRY_MS) return;
+  const played = !!current && minutesPlayed(current.game.id) > 0;
+  if (!current || played || pickDue(load(), now, clientStart())) refreshPick();
 }
 
 /** Follow the settings: called once they load, after each change, and when
@@ -83,5 +128,5 @@ export function applyHomePickSettings(s: PluginSettings): void {
   on = !!s.homePick;
   family = !!s.familyGames;
   refreshPick();
-  listeners.forEach((l) => l());
+  tell();
 }

@@ -77,11 +77,14 @@ export const ptBR: Record<TranslationKey, string> = {
   "settings.suggestions": "Sugestões",
   "settings.homePick": "Sugerir um jogo na tela inicial",
   "settings.homePickDesc":
-    "Coloca em primeiro lugar, na tela inicial, um jogo seu que você nunca jogou, com o motivo: um jogo parecido que você já jogou. Um novo a cada dia.",
-  "settings.homePickToday": "Hoje: {name}, porque você jogou {because}",
+    "Coloca em primeiro lugar, na tela inicial, um jogo seu que você nunca jogou, e diz o motivo. Segue o que você jogou recentemente e o que mais jogou. Há um novo a cada vez que o Steam inicia e a cada 6 horas.",
+  "settings.homePickNow": "Agora: {name}, porque você jogou {because}",
+  "settings.homePickNowPlaying": "Agora: {name}, porque você está jogando {because}",
   "settings.homePickNone":
     "Nada para sugerir ainda. É preciso ter um jogo nunca jogado, bem avaliado e parecido com um que você jogou por 2 horas ou mais.",
   "settings.homePickAnother": "Mostrar outro",
+  "settings.homePickHide": "Não sugerir este jogo",
+  "settings.homePickUnhide": "Trazer de volta sugestões ocultas ({count})",
   "settings.familyGames": "Incluir jogos da Família Steam",
   "settings.familyGamesDesc": "Jogos semelhantes e sugestões também podem ser jogos compartilhados com você.",
   "settings.nonSteamGames": "Jogos não-Steam",
@@ -201,6 +204,7 @@ export const ptBR: Record<TranslationKey, string> = {
   "similar.hours": "{hours} h jogadas",
   "similar.underHour": "menos de uma hora jogada",
   "home.because": "Sugerido porque você jogou {name}",
+  "home.becausePlaying": "Sugerido porque você está jogando {name}",
   "home.heading": "Sugerido para você",
 
   "description.none": "Nenhuma descrição disponível.",

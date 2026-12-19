@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Focusable } from "@decky/ui";
 import { FaChevronDown, FaChevronRight } from "react-icons/fa";
@@ -9,6 +9,37 @@ interface Props {
   subtitle?: string;
   defaultOpen?: boolean;
   children: ReactNode;
+}
+
+// An open section's contents, built once it is within a screen of view. Most of a
+// panel is below the fold, and the open sections are most of the work in it. The
+// heading above is always there for the D-pad to land on, and reaching it brings the
+// contents well inside that distance.
+function WhenNear({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    const win = el?.ownerDocument.defaultView as (Window & typeof globalThis) | null | undefined;
+    if (!el || !win) return setNear(true);
+    const io = new win.IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        setNear(true);
+      },
+      // scrollMargin is rootMargin for the scrolling page inside the window.
+      { rootMargin: "100% 0px", scrollMargin: "100% 0px" } as IntersectionObserverInit,
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  // Some height while empty, so the page below doesn't jump far when it fills in.
+  return (
+    <div ref={ref} style={{ padding: "10px 4px 4px", minHeight: near ? undefined : 160 }}>
+      {near && children}
+    </div>
+  );
 }
 
 export function CollapsibleSection({
@@ -55,7 +86,7 @@ export function CollapsibleSection({
           <span style={{ fontSize: 12, opacity: 0.6 }}>{subtitle}</span>
         )}
       </Focusable>
-      {open && <div style={{ padding: "10px 4px 4px" }}>{children}</div>}
+      {open && <WhenNear>{children}</WhenNear>}
     </div>
   );
 }

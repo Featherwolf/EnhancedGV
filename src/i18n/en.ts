@@ -81,11 +81,14 @@ export const en = {
   "settings.suggestions": "Suggestions",
   "settings.homePick": "Suggest a game on the home screen",
   "settings.homePickDesc":
-    "Puts a game you own but have never played first in the home row, with the reason: a game like it that you've played. A new one each day.",
-  "settings.homePickToday": "Today: {name}, because you played {because}",
+    "Puts a game you own but have never played first in the home row, and says why. It follows what you've played lately and what you've played most. There's a new one each time Steam starts, and every 6 hours.",
+  "settings.homePickNow": "Now: {name}, because you played {because}",
+  "settings.homePickNowPlaying": "Now: {name}, because you're playing {because}",
   "settings.homePickNone":
     "Nothing to suggest yet. It needs a never-played, well-reviewed game like one you've played for 2 hours or more.",
   "settings.homePickAnother": "Show another",
+  "settings.homePickHide": "Don't suggest this game",
+  "settings.homePickUnhide": "Bring back hidden suggestions ({count})",
   "settings.familyGames": "Include Steam Family games",
   "settings.familyGamesDesc": "Similar games and suggestions can also be games shared with you.",
   "settings.nonSteamGames": "Non-Steam games",
@@ -213,6 +216,7 @@ export const en = {
   "similar.hours": "{hours} h played",
   "similar.underHour": "under an hour played",
   "home.because": "Suggested because you played {name}",
+  "home.becausePlaying": "Suggested because you're playing {name}",
   "home.heading": "Suggested for you",
 
   // Description section
