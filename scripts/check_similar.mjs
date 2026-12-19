@@ -23,7 +23,22 @@ const compile = (name) => {
   }
   return compiled.get(name);
 };
-const load = (name) => import(compile(name));
+// A fresh copy each time, as when Steam starts and Decky loads the plugin again.
+let copies = 0;
+const load = (name) => import(`${compile(name)}#${++copies}`);
+// The backend's side of the home suggestion: a file per device, entries per user.
+const files = new Map();
+let backendUp = true;
+globalThis.__api = {
+  getHomePick: async (user) => {
+    if (!backendUp) throw new Error("no backend");
+    return JSON.parse(files.get(user) ?? "{}");
+  },
+  setHomePick: async (user, state) => (files.set(user, JSON.stringify(state)), { ok: true }),
+};
+compiled.set("api", "data:text/javascript," + encodeURIComponent(
+  "export const getHomePick = (u) => __api.getHomePick(u); export const setHomePick = (u, s) => __api.setHomePick(u, s);"));
+const settle = () => new Promise((done) => setTimeout(done, 0));
 const core = await load("similarCore");
 const sec = await load("sections");
 
@@ -162,7 +177,6 @@ console.log("Section order");
 
 console.log("One Steam user at a time");
 {
-  const storage = new Map();
   const overview = (g) => ({
     appid: g.id, display_name: g.name, app_type: 1, store_tag: g.tags,
     minutes_playtime_forever: g.minutes, rt_last_time_played: g.lastPlayed,
@@ -181,7 +195,6 @@ console.log("One Steam user at a time");
       appStore: { allApps: (users[id] ?? []).map(overview) },
       performance: { timeOrigin: 1 },
       collectionStore: { GetCollection: () => ({ allApps: [] }) },
-      localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     };
   };
   const pick = await load("homePick");
@@ -192,6 +205,8 @@ console.log("One Steam user at a time");
   pick.applyHomePickSettings({ homePick: false });
   check("off means no pick", pick.currentPick(), null);
   pick.applyHomePickSettings(ON);
+  check("nothing is suggested before what was suggested is known", pick.currentPick(), null);
+  await settle();
   check("the first user's pick comes from their games", names(), ["Rogue", "Hades II"]);
   const first = pick.currentPick().game.id;
 
@@ -200,6 +215,7 @@ console.log("One Steam user at a time");
   pick.refreshPick();
   check("not even when home opens before the new settings load", pick.currentPick(), null);
   pick.applyHomePickSettings(ON);
+  await settle();
   check("the second user's pick comes from theirs", names(), ["Town", "Cities"]);
   pick.refreshPick(true);
   pick.refreshPick(true);
@@ -207,8 +223,15 @@ console.log("One Steam user at a time");
 
   signIn("111");
   pick.applyHomePickSettings(ON);
+  await settle();
   check("Show another moved only the second user's", pick.currentPick().game.id, first);
-  check("each has their own saved pick", [...storage.keys()].sort(), ["enhancedgv.homePick.111", "enhancedgv.homePick.222"]);
+  check("each has their own saved pick", [...files.keys()].sort(), ["111", "222"]);
+  signIn("222");
+  pick.applyHomePickSettings(ON);
+  signIn("111");
+  pick.applyHomePickSettings(ON);
+  await settle();
+  check("switching back before the other's was read mixes nothing up", pick.currentPick().game.id, first);
   const seen = new Set();
   for (let i = 0; i < 6; i++) {
     pick.refreshPick(true);
@@ -224,13 +247,13 @@ console.log("One Steam user at a time");
 
   signIn("");
   pick.applyHomePickSettings(ON);
-  check("nobody signed in, nothing suggested or saved", [pick.currentPick(), storage.size], [null, 2]);
+  await settle();
+  check("nobody signed in, nothing suggested or saved", [pick.currentPick(), files.size], [null, 2]);
 }
 
 console.log("One suggestion to the next");
 {
-  const storage = new Map();
-  const pick = await load("homePick");
+  let pick = await load("homePick");
   const realNow = Date.now;
   let now = NOW * 1000;
   let timeOrigin = 111;
@@ -247,11 +270,11 @@ console.log("One suggestion to the next");
     appStore: { get allApps() { return [...overviews.values()]; }, GetAppOverviewByAppID: (id) => overviews.get(id) },
     playNextStore: { m_rgLocalIgnoredAppIDs: [5] },
     performance: { get timeOrigin() { return timeOrigin; } },
-    localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
   };
   const id = () => pick.currentPick()?.game.id;
   const HOUR = 3_600_000;
   pick.applyHomePickSettings({ homePick: true });
+  await settle();
   const first = id();
   pick.cyclePick(false);
   check("it stays put until it's time", id(), first);
@@ -288,7 +311,42 @@ console.log("One suggestion to the next");
   }
   check("until it's brought back", [left.has(fourth), pick.hiddenCount()], [true, 0]);
 
-  storage.clear();
+  // Steam starts again: the plugin loads afresh, with only the file to go by.
+  const restart = async () => {
+    await settle();
+    timeOrigin++;
+    pick = await load("homePick");
+    pick.applyHomePickSettings({ homePick: true });
+    await settle();
+    return id();
+  };
+  files.clear();
+  for (let i = 30; i <= 45; i++) put(game(i, `Rogue ${i}`, [1, 2, 3, 4, 5, 60 + i]));
+  const starts = [await restart(), await restart()];
+  pick.refreshPick(true);
+  starts.push(id(), await restart());
+  check("a new one each time Steam starts, 'Show another' included", new Set(starts).size, 4);
+  pick.hidePick();
+  const hidden = starts[3];
+  const later = [id()];
+  for (let i = 0; i < 6; i++) later.push(await restart());
+  check("'Don't suggest this game' outlives a restart", [later.includes(hidden), pick.hiddenCount()], [false, 1]);
+  const same = id();
+  pick = await load("homePick");
+  pick.applyHomePickSettings({ homePick: true });
+  await settle();
+  check("a plugin update alone doesn't change it", id(), same);
+  backendUp = false;
+  const saved = files.get("333");
+  check("no answer from the backend: nothing is suggested", (await restart()) ?? null, null);
+  backendUp = true;
+  now += 31_000;
+  pick.cyclePick(true);
+  await settle();
+  check("...and once it answers, what was saved still counts",
+    [typeof id(), id() === same, JSON.parse(files.get("333")).hidden], ["number", false, JSON.parse(saved).hidden]);
+
+  pick.unhidePicks();
   for (let i = 100; i < 350; i++) put(game(i, `Rogue ${i}`, [1, 2, 3, 4, 5, 60 + i]));
   const all = new Set();
   for (let i = 0; i < 250; i++) {
@@ -297,9 +355,8 @@ console.log("One suggestion to the next");
   }
   check("a big library: 250 suggestions without a repeat", all.size, 250);
 
-  storage.set("enhancedgv.homePick.333", "not json");
-  pick.refreshPick();
-  check("a broken saved entry is started afresh", typeof id(), "number");
+  files.clear();
+  check("with nothing saved it starts afresh", typeof (await restart()), "number");
   Date.now = realNow;
 }
 

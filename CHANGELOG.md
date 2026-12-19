@@ -20,6 +20,8 @@
   - **Show another** in Quick Access moves on right away. **Don't suggest this
     game** keeps one out for good, and you can bring those back. Games you dismissed
     from Steam's Play Next stay out too.
+  - The label stays on the game's art with CSS Loader themes that rearrange the
+    home screen, such as Art Hero, and stands in for Steam's "New to library" badge.
   - It's off by default, because it's the one feature that changes what Steam
     itself draws.
 - **Put sections in your order.** **Choose and reorder sections** in Quick
@@ -43,6 +45,8 @@
   search left the game itself out (Super Smash Bros. Ultimate on the Switch). Games
   matched before are checked again the next time you open them; matches you chose
   yourself stay as they are.
+- **Fixed:** after updating from Quick Access, the panel stayed on the old version
+  and offered the same update again.
 
 ## v0.21.2
 

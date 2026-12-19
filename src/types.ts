@@ -233,6 +233,15 @@ export interface ExpandedToggles {
   similar: boolean;
 }
 
+/** What the home screen has suggested to one Steam user. */
+export interface HomePickState {
+  id?: number; // the suggestion
+  at?: number; // when it was made
+  start?: number; // when the Steam client it was made in started
+  shown?: number[]; // what has been suggested, oldest first
+  hidden?: number[]; // "Don't suggest this game"
+}
+
 export interface PluginSettings {
   sections: SectionToggles;
   expanded?: ExpandedToggles;

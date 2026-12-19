@@ -10,6 +10,8 @@ settings.json, so this checks, through the real get_settings/set_settings:
   * device settings still reach everyone, whoever saved them;
   * the stored IGDB secret survives every one of these saves, and is never
     returned; removing it leaves each user's choices alone;
+  * what each user was suggested on the home screen is kept in a file, per user,
+    and a broken or hostile value in it is dropped;
   * a bad or missing account is treated as "nobody", never as a file key, and the
     frontend can't write another user's entry.
 """
@@ -91,6 +93,23 @@ check("a bad account name never becomes an entry", set(on_disk()["users"]) == {A
 asyncio.run(P.clear_igdb_credentials())
 check("removing the credentials keeps each user's choices",
       "igdbClientSecret" not in on_disk() and get(ANA)["homePick"] and get(BEN)["sectionOrder"] == ["similar"])
+
+picks = lambda user: asyncio.run(P.get_home_pick(user))
+pick = lambda user, state: asyncio.run(P.set_home_pick(user, state))
+EMPTY = {"shown": [], "hidden": []}
+check("nothing suggested yet", picks(ANA) == EMPTY)
+state = {"id": 5, "at": 1766160000000, "start": 1766150000000, "shown": [3, 4, 5], "hidden": [9]}
+check("what was suggested is kept as saved", pick(ANA, state)["ok"] and picks(ANA) == state, picks(ANA))
+pick(BEN, {"id": 7, "shown": [7]})
+check("per user", picks(ANA) == state and picks(BEN) == {"id": 7, "shown": [7], "hidden": []}, picks(BEN))
+check("in a file that outlives a restart", json.load(open(main.HOME_PICKS_FILE, encoding="utf-8"))[ANA] == state)
+for bad in ("../x", "0", "", None, {}):
+    check(f"nothing is saved or returned for {bad!r}", pick(bad, state)["ok"] is False and picks(bad) == EMPTY)
+pick(BEN, {"id": "7", "at": True, "shown": [1, "2", None, -3, 2.5, 4], "hidden": "all", "extra": {"a": 1}})
+check("only whole numbers get in", picks(BEN) == {"shown": [1, 4], "hidden": []}, picks(BEN))
+with open(main.HOME_PICKS_FILE, "w", encoding="utf-8") as fh:
+    fh.write("not json")
+check("a broken file starts afresh", picks(ANA) == EMPTY and pick(ANA, state)["ok"] and picks(ANA) == state)
 
 print(f"\n{ok} passed, {fail} failed")
 sys.exit(1 if fail else 0)

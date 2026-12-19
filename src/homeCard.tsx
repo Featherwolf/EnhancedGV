@@ -14,7 +14,9 @@
 //   * Steam's elements are copied, never mutated, and any error falls back to
 //     exactly what Steam returned;
 //   * the game page, where other plugins patch too, is not involved.
-import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
+} from "react";
 import type { CSSProperties, ReactElement } from "react";
 import { currentPick, cyclePick, homePickOn, onPickChange } from "./homePick";
 import { rowWithPick } from "./similarCore";
@@ -46,18 +48,64 @@ const why = (t: ReturnType<typeof useTranslation>["t"], pick: Pick): string =>
     name: pick.because.name.replace(/[™®©]/g, ""),
   });
 
+// How far down its slot the suggestion's art starts: 0 as Steam draws it, but a CSS
+// Loader theme can put the title above the art (Art Hero does). Steam's card comes
+// right after the banner, and the art is the first thing in it. Layout offsets, so
+// a theme's scaling and the tilt of a focused card don't count.
+function artTop(banner: HTMLElement): number {
+  const slot = banner.offsetParent;
+  const card = banner.nextElementSibling as HTMLElement | null;
+  const art = card?.firstElementChild as HTMLElement | null | undefined;
+  if (!card || !slot) return 0;
+  if (art?.offsetParent === slot) return art.offsetTop;
+  if (card.offsetParent !== slot) return 0;
+  return card.offsetTop + (art?.offsetParent === card ? art.offsetTop : 0);
+}
+
+const BANNER_TOP = -2; // from the top of the art, like Steam's "New to library" badge
+// The suggestion is often new to the library, and so has that badge in the same
+// place, where it lifts with the focused card and shows above the banner. In the
+// art, only badges have an id (for screen readers, which still read it) on a box
+// around a plain text. This covers just the card after the banner, so it ends when
+// the banner goes.
+const HIDE_BADGE =
+  '[data-enhancedgv="home-reason"] + * > :first-child [id]:has(> div:only-child):not(:has(> * > *)) { display: none }';
+// Puts the banner that is showing where the art is now.
+let placeBanner: (() => void) | null = null;
+
 function Reason() {
   const { t } = useTranslation();
   const pick = currentPick();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const id = pick?.game.id;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const win = el?.ownerDocument.defaultView as (Window & typeof globalThis) | null | undefined;
+    if (!el || !win) return;
+    const place = () => {
+      el.style.top = `${artTop(el) + BANNER_TOP}px`;
+    };
+    placeBanner = place;
+    // It reports once as soon as the card is laid out, before anything is drawn, then
+    // whenever the card changes size. A theme that only moves things is picked up by
+    // homeCardTick.
+    const sizes = new win.ResizeObserver(place);
+    sizes.observe(el.nextElementSibling ?? el);
+    return () => {
+      sizes.disconnect();
+      if (placeBanner === place) placeBanner = null;
+    };
+  }, [id]);
   if (!pick) return null;
   return (
     <div
+      ref={ref}
       data-enhancedgv="home-reason"
       style={{
-        // On the card's top edge, where Steam puts its "New to library" badge. In
+        // On the art's top edge, where Steam puts its "New to library" badge. In
         // the flow it pushed the card down; above the card, the row cuts it off.
         position: "absolute",
-        top: -2,
+        top: BANNER_TOP,
         // Centred on the art: Steam's card is that plus a 12px gap on its right.
         left: "calc(50% - 6px)",
         transform: "translateX(-50%)",
@@ -92,6 +140,7 @@ function Reason() {
       >
         {why(t, pick)}
       </div>
+      <style>{HIDE_BADGE}</style>
     </div>
   );
 }
@@ -212,8 +261,10 @@ export function homeCardMoved(doc: Document): void {
   tryHomeCard(doc, false);
 }
 
-/** Every couple of seconds: move the suggestion along unless home is in use. */
+/** Every couple of seconds, right after a frame: move the suggestion along unless
+ *  home is in use, and keep its banner on the art. */
 export function homeCardTick(doc: Document): void {
+  placeBanner?.();
   cyclePick(onHome() && Date.now() - movedAt < BUSY_MS);
   tryHomeCard(doc, true);
 }

@@ -38,6 +38,10 @@ SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings.json")
 # Per-game store-appid matches (device-local). Lives in SETTINGS_DIR (NOT the
 # cache dir) so it survives updates and is never wiped by _purge_stale_cache.
 MATCHES_FILE = os.path.join(SETTINGS_DIR, "matches.json")
+# What each Steam user has been suggested on the home screen, and turned down.
+# The frontend's own storage won't do: Steam goes back to an old copy of it when it
+# restarts, so every start began with the same suggestion.
+HOME_PICKS_FILE = os.path.join(SETTINGS_DIR, "home_picks.json")
 # IGDB app access token cache (derived state, not a preference).
 IGDB_TOKEN_FILE = os.path.join(SETTINGS_DIR, "igdb_token.json")
 # All three live in SETTINGS_DIR (~/homebrew/settings/<plugin folder>) and NOT
@@ -525,6 +529,31 @@ def _user_key(user) -> str:
     """A SteamID64 as a settings key, or "" for anything else."""
     u = str(user or "")
     return u if u.isascii() and u.isdigit() and len(u) <= 20 and int(u) else ""
+
+
+def _home_pick_state(raw) -> dict:
+    """One user's suggestion state, holding nothing but whole numbers: the game
+    (`id`), when it came up (`at`) and in which run of Steam (`start`), then the
+    games already `shown`, oldest first, and those `hidden` for good."""
+    raw = raw if isinstance(raw, dict) else {}
+
+    def whole(v) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 53
+
+    out = {k: raw[k] for k in ("id", "at", "start") if whole(raw.get(k))}
+    for k in ("shown", "hidden"):
+        ids = raw.get(k)
+        out[k] = [x for x in ids if whole(x)][-20000:] if isinstance(ids, list) else []
+    return out
+
+
+def _read_home_picks() -> dict:
+    try:
+        with open(HOME_PICKS_FILE, "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
 
 
 def _users_of(saved) -> dict:
@@ -4291,6 +4320,29 @@ class Plugin:
             return {"ok": True}
         except Exception as exc:
             decky.logger.error(f"set_settings failed: {exc}")
+            return {"ok": False, "error": str(exc)}
+
+    # --- home screen suggestion --------------------------------------------- #
+    async def get_home_pick(self, user: str):
+        """What has been suggested to the Steam account `user` so far."""
+        return _home_pick_state(_read_home_picks().get(_user_key(user)))
+
+    async def set_home_pick(self, user: str, state: dict):
+        """Save that for `user`, leaving other accounts' alone. Nothing here waits,
+        so two saves can't interleave."""
+        key = _user_key(user)
+        if not key:
+            return {"ok": False, "error": "no Steam user"}
+        try:
+            os.makedirs(SETTINGS_DIR, exist_ok=True)
+            picks = {**_read_home_picks(), key: _home_pick_state(state)}
+            tmp = HOME_PICKS_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(picks, fh)
+            os.replace(tmp, HOME_PICKS_FILE)  # atomic
+            return {"ok": True}
+        except Exception as exc:
+            decky.logger.error(f"set_home_pick failed: {exc}")
             return {"ok": False, "error": str(exc)}
 
     # --- video connectivity self-test --------------------------------------- #

@@ -442,9 +442,11 @@ function RestorePortalHost() {
     // switches, page rebuilds). The fast path is the retry burst above.
     const iv = setInterval(() => {
       followSteamUser();
-      afterFrame(sync);
-      const doc = probeRef.current?.ownerDocument;
-      if (doc) homeCardTick(doc);
+      afterFrame(() => {
+        sync();
+        const doc = probeRef.current?.ownerDocument;
+        if (doc) homeCardTick(doc);
+      });
     }, 2000);
     return () => {
       disposed = true;
