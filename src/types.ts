@@ -219,6 +219,7 @@ export interface SectionToggles {
   reviews: boolean;
   news: boolean;
   deck: boolean;
+  similar: boolean;
 }
 
 // Which collapsible sections start expanded on the game page (media is the
@@ -229,11 +230,19 @@ export interface ExpandedToggles {
   deck: boolean;
   reviews: boolean;
   news: boolean;
+  similar: boolean;
 }
 
 export interface PluginSettings {
   sections: SectionToggles;
   expanded?: ExpandedToggles;
+  // The order sections show in; read through sectionOrder() (sections.ts).
+  sectionOrder?: (keyof SectionToggles)[];
+  // Suggest a never-played game first on the home screen. OFF by default: it is
+  // the one feature that changes what Steam itself draws (see homeCard.tsx).
+  homePick?: boolean;
+  // Count Steam Family games as the user's library, for Similar games and the suggestion.
+  familyGames?: boolean;
   language: string;
   country: string;
   // UI language ("auto" | "en" | "pt-BR"): the plugin's OWN interface text —
@@ -262,4 +271,5 @@ export const DEFAULT_EXPANDED: ExpandedToggles = {
   deck: false,
   reviews: false,
   news: false,
+  similar: true,
 };

@@ -70,7 +70,9 @@ TTL = {"appdetails": 86400, "deck": 86400, "reviews": 3600, "reviews_sum": 3600,
        # A Switch game's update history from perfectly-nintendo.com. Updates
        # are rare events, so this is cached like deck/appdetails rather than
        # refetched often.
-       "switch_news": 86400}
+       "switch_news": 86400,
+       # A store page's tags, for Similar games on a non-Steam match.
+       "tags": 604800}
 # Negative results (fetch failed / success=false) are cached only briefly so a
 # transient network/SSL failure doesn't linger after it's resolved.
 NEGATIVE_TTL = 120
@@ -513,6 +515,21 @@ def _feature_non_steam() -> bool:
 
 
 SECRET_KEY = "igdbClientSecret"   # never returned by get_settings
+
+# The settings that belong to a person rather than the device: one Deck often has
+# several Steam users. set_settings keeps these under "users", by account.
+USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames")
+
+
+def _user_key(user) -> str:
+    """A SteamID64 as a settings key, or "" for anything else."""
+    u = str(user or "")
+    return u if u.isascii() and u.isdigit() and len(u) <= 20 and int(u) else ""
+
+
+def _users_of(saved) -> dict:
+    users = saved.get("users") if isinstance(saved, dict) else None
+    return {k: v for k, v in users.items() if isinstance(v, dict)} if isinstance(users, dict) else {}
 
 
 def _igdb_creds():
@@ -2938,6 +2955,30 @@ class Plugin:
 
         return await self._fetch("deck", str(appid), url, norm)
 
+    async def get_store_tags(self, appid: int):
+        """A Steam page's store tags, strongest first. Only asked for a non-Steam
+        game matched to a Steam page the user doesn't own: for library games the
+        Steam client already holds them, and nothing is requested."""
+        try:
+            appid = int(appid)
+        except Exception:
+            return {"ok": False, "error": "invalid appid"}
+        url = ("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" +
+               urllib.parse.urlencode({"input_json": json.dumps({
+                   "ids": [{"appid": appid}],
+                   "context": {"language": "english", "country_code": "US"},
+                   "data_request": {"include_tag_count": 20},
+               })}))
+
+        def norm(raw):
+            items = ((raw or {}).get("response") or {}).get("store_items") or []
+            tags = items[0].get("tagids") if items else None
+            if not tags:
+                return {"ok": False, "error": "no store tags"}
+            return {"ok": True, "tags": [int(t) for t in tags[:20]]}
+
+        return await self._fetch("tags", str(appid), url, norm)
+
     # --- aggregate: the frontend calls THIS -------------------------------- #
     async def get_all(self, appid: int, lang: str = "english", cc: str = "us"):
         try:
@@ -4009,11 +4050,14 @@ class Plugin:
         }
 
     # --- settings ---------------------------------------------------------- #
-    async def get_settings(self):
+    async def get_settings(self, user: str = ""):
+        """The settings as the Steam account `user` sees them: the device's, with
+        that account's own USER_SETTINGS on top. Without a user, the device's."""
         defaults = {
             "sections": {
                 "media": True, "about": True, "features": True,
                 "reviews": True, "news": True, "deck": True,
+                "similar": True,
             },
             # Which sections start expanded (must mirror the frontend
             # DEFAULT_EXPANDED). Previously omitted here, so a saved value was
@@ -4021,7 +4065,15 @@ class Plugin:
             "expanded": {
                 "about": True, "features": False, "deck": False,
                 "reviews": False, "news": False,
+                "similar": True,
             },
+            # The order sections show in; empty = the default order. The frontend
+            # checks it (sectionOrder in sections.ts).
+            "sectionOrder": [],
+            # Suggest a never-played game first on the home screen, and count
+            # Steam Family games as the user's library. Both opt-in.
+            "homePick": False,
+            "familyGames": False,
             # "auto" -> the frontend resolves it to the Steam client language /
             # region at fetch time (resolveLanguage/resolveCountry in lang.ts).
             # An explicit language name here would be a manual override.
@@ -4054,14 +4106,17 @@ class Plugin:
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as fh:
                 saved = json.load(fh)
-            if isinstance(saved, dict):
+            own = _users_of(saved).get(_user_key(user), {})
+            for layer in (saved, {k: own[k] for k in USER_SETTINGS if k in own}):
+                if not isinstance(layer, dict):
+                    continue
                 defaults.update(
-                    {k: v for k, v in saved.items()
+                    {k: v for k, v in layer.items()
                      if k in defaults and k not in _sub}
                 )
                 for key in _sub:
-                    if isinstance(saved.get(key), dict):
-                        defaults[key].update(saved[key])
+                    if isinstance(layer.get(key), dict):
+                        defaults[key].update(layer[key])
         except Exception:
             pass
         # The client SECRET never leaves the backend. This method is a
@@ -4163,7 +4218,10 @@ class Plugin:
             decky.logger.error(f"clear_igdb_credentials failed: {exc}")
             return {"ok": False, "error": str(exc)}
 
-    async def set_settings(self, settings: dict):
+    async def set_settings(self, settings: dict, user: str = ""):
+        """Save `settings`. What belongs to a person (USER_SETTINGS) is kept under
+        the Steam account `user`; everyone else's, and the device's own copy that
+        new users start from, stay as they are."""
         try:
             # A cached access token belongs to one client id/secret pair. If
             # either changed, the cached token is either wrong or about to be,
@@ -4205,6 +4263,19 @@ class Plugin:
                 merged[SECRET_KEY] = kept_secret
             merged.pop("igdbClientSecretSet", None)  # a report, not a setting
             merged.pop("hasheousAppKey", None)       # likewise
+            merged.pop("users", None)                # only ever written below
+            try:
+                with open(SETTINGS_FILE, "r", encoding="utf-8") as fh:
+                    before = json.load(fh)
+            except Exception:
+                before = {}
+            users = _users_of(before)
+            key = _user_key(user)
+            if key:
+                users[key] = {k: merged.pop(k) for k in USER_SETTINGS if k in merged}
+                merged.update({k: before[k] for k in USER_SETTINGS if k in before})
+            if users:
+                merged["users"] = users
             tmp = SETTINGS_FILE + ".tmp"
             # 0600 from the moment of creation. open(tmp, "w") would have used
             # 0666 & ~umask = 0644, and os.replace carries that mode onto the

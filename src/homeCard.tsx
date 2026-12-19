@@ -1,0 +1,192 @@
+// The home screen's suggestion card (optional, off by default).
+//
+// Steam's home row draws a plain list of app ids. With the card on, the pick's id
+// goes first in that list, so Steam draws it like any other game (art, backdrop,
+// focus, Play/Install) and the row's own label slot carries the reason.
+//
+// This is the ONE place EnhancedGV changes what Steam renders, so it is fenced:
+//
+//   * nothing is looked for or touched unless the user turned the card on;
+//   * the row is recognised by the shape of its props, not by class names, and
+//     if that shape isn't there Steam's home is left alone;
+//   * Steam's elements are copied, never mutated, and any error falls back to
+//     exactly what Steam returned;
+//   * the game page, where other plugins patch too, is not involved.
+import { cloneElement, useEffect, useMemo, useReducer } from "react";
+import type { ReactElement } from "react";
+import { currentPick, homePickOn, onPickChange, refreshPick } from "./homePick";
+import { rowWithPick } from "./similarCore";
+import { useTranslation } from "./i18n";
+
+type AnyObj = any;
+
+const ORIGINAL = "__enhancedgvOriginal";
+const MAX_TRIES = 5;
+
+// Steam's component that builds the row, once found and wrapped.
+let owner: AnyObj = null;
+let tries = 0;
+
+const isRow = (p: AnyObj): boolean =>
+  Array.isArray(p?.games) && "onItemFocus" in p && "showFeaturedItem" in p && !("name" in p);
+const isBackdrop = (p: AnyObj): boolean => Array.isArray(p?.games) && "refOnItemFocus" in p;
+
+function Reason() {
+  const { t } = useTranslation();
+  const pick = currentPick();
+  if (!pick) return null;
+  return (
+    <div
+      data-enhancedgv="home-reason"
+      style={{
+        // On the card's top edge, where Steam puts its "New to library" badge. In
+        // the flow it pushed the card down; above the card, the row cuts it off.
+        position: "absolute",
+        top: -2,
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 10,
+        maxWidth: "90%",
+        boxSizing: "border-box",
+        padding: "3px 12px",
+        background: "#1a9fff",
+        color: "#fff",
+        boxShadow: "0 2px 6px rgba(0,0,0,0.5)",
+        fontSize: 13,
+        fontWeight: 700,
+        lineHeight: "18px",
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+      }}
+    >
+      {t("home.because", { name: pick.because.name })}
+    </div>
+  );
+}
+
+// Steam's element `el` (the row, or the backdrop behind it), with the pick first.
+function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
+  const { t } = useTranslation();
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => onPickChange(redraw), []);
+  useEffect(() => {
+    if (!row) return;
+    // It may be a new day, or the pick may have been played. Not before home has
+    // drawn: the pick is usually still right.
+    const timer = setTimeout(refreshPick, 600);
+    return () => clearTimeout(timer);
+  }, [row]);
+  const pick = currentPick();
+  const id = pick?.game.id;
+  const games = useMemo(
+    () => (id ? rowWithPick(el.props.games, id) : el.props.games),
+    [el.props.games, id],
+  );
+  const props = { ...el.props, games };
+  const Type = el.type as AnyObj;
+  // The row's component only passes its props on to Steam's carousel, which has
+  // the label slot. Called in place to reach that; anything else is left as is.
+  if (!row || typeof Type !== "function" || Type.prototype?.isReactComponent) {
+    return cloneElement(el, { games });
+  }
+  const carousel = Type(props);
+  if (!pick || !carousel?.props || carousel.props.fnGetLabel) return carousel;
+  const why = t("home.because", { name: pick.because.name });
+  return cloneElement(carousel, {
+    fnGetLabel: (appid: number) =>
+      appid === id ? { label: <Reason />, strLabelText: why } : { label: undefined, strLabelText: "" },
+  });
+}
+
+// A copy of what Steam's row component returned, with the row and its backdrop
+// handed to WithPick; `el` itself when neither is inside.
+function adopt(el: AnyObj, depth = 0): AnyObj {
+  if (!el?.props || depth > 5) return el;
+  if (isRow(el.props)) return <WithPick key="enhancedgv-row" el={el} row />;
+  if (isBackdrop(el.props)) return <WithPick key="enhancedgv-backdrop" el={el} row={false} />;
+  const kids = el.props.children;
+  const before = Array.isArray(kids) ? kids : [kids];
+  const after = before.map((k: AnyObj) => adopt(k, depth + 1));
+  return after.some((k, i) => k !== before[i]) ? cloneElement(el, undefined, ...after) : el;
+}
+
+const fiberOf = (el: AnyObj): AnyObj => {
+  const key = el && Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+  return key ? el[key] : null;
+};
+
+// The fiber of the row: up from the focused element (home focuses the row when it
+// opens), else a bounded search of the whole page.
+function findRow(doc: Document, search: boolean): AnyObj {
+  for (let f = fiberOf(doc.activeElement), i = 0; f && i < 200; f = f.return, i++) {
+    if (isRow(f.memoizedProps)) return f;
+  }
+  if (!search) return null;
+  let root = fiberOf(Array.from(doc.querySelectorAll("div")).find((d) => fiberOf(d)));
+  while (root?.return) root = root.return;
+  const stack = root ? [root] : [];
+  for (let seen = 0; stack.length && seen < 20_000; seen++) {
+    const f = stack.pop();
+    if (isRow(f.memoizedProps)) return f;
+    if (f.sibling) stack.push(f.sibling);
+    if (f.child) stack.push(f.child);
+  }
+  return null;
+}
+
+/**
+ * Wrap Steam's home row if the card is on, home is showing and it isn't wrapped
+ * yet. Called on focus moves, and on the heartbeat with `search`; cheap when
+ * there is nothing to do.
+ */
+export function tryHomeCard(doc: Document, search = false): void {
+  if (owner || !homePickOn() || !/\/library\/home/.test(window.location.pathname)) return;
+  if (search && ++tries > MAX_TRIES) return;
+  try {
+    let f = findRow(doc, search);
+    // Up to the memo() component that renders the row.
+    while (f && typeof f.elementType?.type !== "function") f = f.return;
+    if (!f) return;
+    owner = f.elementType;
+    const original = owner[ORIGINAL] ?? owner.type;
+    const wrapped = function (this: unknown, ...args: unknown[]) {
+      const out = original.apply(this, args);
+      try {
+        return owner ? adopt(out) : out;
+      } catch (e) {
+        console.warn("[EnhancedGV] home card:", e);
+        return out;
+      }
+    };
+    owner[ORIGINAL] = original;
+    owner.type = wrapped;
+    // Future visits use `owner.type`. This one is already on screen: point it at
+    // the wrapper too, then have it redraw by setting its first state (the last
+    // focused app id, only ever compared loosely) to an equal value.
+    f.type = wrapped;
+    if (f.alternate) f.alternate.type = wrapped;
+    const first = f.memoizedState;
+    const value = first?.memoizedState;
+    if (value === undefined || typeof value === "number") {
+      first?.queue?.dispatch?.(value === undefined ? null : String(value));
+    }
+    console.log("[EnhancedGV] home card: row found");
+  } catch (e) {
+    console.warn("[EnhancedGV] home card:", e);
+  }
+}
+
+/** The card was just turned on or off: look for the row again if needed. */
+export function retryHomeCard(): void {
+  tries = 0;
+}
+
+/** Plugin unload: Steam's own component goes back. */
+export function stopHomeCard(): void {
+  if (owner?.[ORIGINAL]) {
+    owner.type = owner[ORIGINAL];
+    delete owner[ORIGINAL];
+  }
+  owner = null;
+}

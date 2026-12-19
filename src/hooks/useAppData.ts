@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAll, getAllFromProvider, getAppDetails, getSettings } from "../api";
+import { steamUser } from "../steamUser";
 import { DEFAULT_EXPANDED } from "../types";
 import type { AppData, AppDetails, DataRef, PluginSettings } from "../types";
 import { refKey, refIsValid } from "../providers";
@@ -99,6 +100,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
     reviews: true,
     news: true,
     deck: true,
+    similar: true,
   },
   // "auto" = follow the Steam client language/region (resolved at fetch time via
   // resolveLanguage/resolveCountry). An explicit language name is an override.
@@ -114,6 +116,30 @@ function mergeSettings(s: Partial<PluginSettings> | null | undefined): PluginSet
     sections: { ...DEFAULT_SETTINGS.sections, ...(s?.sections ?? {}) },
     expanded: { ...DEFAULT_EXPANDED, ...(s?.expanded ?? {}) },
   };
+}
+
+// The account the settings were last loaded for.
+let settingsUser: string | null = null;
+/** Someone else signed in to Steam: load their settings and tell everyone. Cheap to call often. */
+export function followSteamUser(): void {
+  const user = steamUser();
+  if (user === settingsUser) return;
+  const first = settingsUser === null;
+  settingsUser = user;
+  if (first) return;
+  settingsGen++;
+  settingsCache = null;
+  settingsPromise = null;
+  void loadSettings().then((s) => settingsListeners.forEach((l) => l(s)));
+}
+
+/** Run `fn` with the saved settings, then again after every change. */
+export function followSettings(fn: (s: PluginSettings) => void): () => void {
+  settingsListeners.add(fn);
+  void loadSettings().then((s) => {
+    if (settingsListeners.has(fn)) fn(s);
+  });
+  return () => settingsListeners.delete(fn);
 }
 
 /** Seed the shared settings cache and notify open panels. Called after a save. */

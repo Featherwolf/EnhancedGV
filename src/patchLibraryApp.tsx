@@ -6,10 +6,11 @@ import type { ReactElement } from "react";
 import { StorePanel } from "./components/StorePanel";
 import { captureNavFromElement, isCaptureLive, appidFromElement } from "./navBridge";
 import type { NavCapture } from "./navBridge";
-import { prefetchAppData, warmSettings } from "./hooks/useAppData";
+import { followSteamUser, prefetchAppData, warmSettings } from "./hooks/useAppData";
 import { getGameIdentity } from "./identity";
 import { watchEarlyNav, stopEarlyNav, replaySlotCrossing } from "./earlyNav";
 import { reattachHost, watchHostDetach } from "./hostReattach";
+import { tryHomeCard } from "./homeCard";
 import {
   setDiag,
   markInjectApply,
@@ -243,6 +244,8 @@ function RestorePortalHost() {
     // A focus move onto an app page whose panel is missing (or still sits on a
     // left-behind, hidden copy of the page) starts the resync burst.
     const onFocusMove = () => {
+      const doc = probeRef.current?.ownerDocument;
+      if (doc) tryHomeCard(doc);
       const id = appidFromLocation();
       if (id != null && (id !== appid.current || !host.current?.offsetParent)) {
         prefetchForRoute();
@@ -407,7 +410,12 @@ function RestorePortalHost() {
     sync();
     // Heartbeat for everything the route render can't tell us about (tab
     // switches, page rebuilds). The fast path is the retry burst above.
-    const iv = setInterval(sync, 2000);
+    const iv = setInterval(() => {
+      followSteamUser();
+      sync();
+      const doc = probeRef.current?.ownerDocument;
+      if (doc) tryHomeCard(doc, true);
+    }, 2000);
     return () => {
       disposed = true;
       listeners.delete(l);
@@ -442,6 +450,7 @@ export function patchLibraryApp() {
   unloaded = false;
   // Read the settings file once, now, so the first game page never waits on it
   // before it can start fetching store data.
+  followSteamUser();
   warmSettings();
   const rootCls = token(basicAppDetailsSectionStylerClasses, "AppDetailsRoot") ?? null;
   const adcCls = token(basicAppDetailsSectionStylerClasses, "AppDetailsContainer") ?? null;

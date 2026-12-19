@@ -76,8 +76,18 @@ export const en = {
   "settings.whatsNew": "What's new",
 
   // Settings: game page / non-Steam games
-  "settings.chooseSections": "Choose sections",
+  "settings.chooseSections": "Choose and reorder sections",
   "settings.gamePage": "Game page",
+  "settings.suggestions": "Suggestions",
+  "settings.homePick": "Suggest a game on the home screen",
+  "settings.homePickDesc":
+    "Puts a game you own but have never played first in the home row, with the reason: a game like it that you've played. A new one each day.",
+  "settings.homePickToday": "Today: {name}, because you played {because}",
+  "settings.homePickNone":
+    "Nothing to suggest yet. It needs a never-played, well-reviewed game like one you've played for 2 hours or more.",
+  "settings.homePickAnother": "Show another",
+  "settings.familyGames": "Include Steam Family games",
+  "settings.familyGamesDesc": "Similar games and suggestions can also be games shared with you.",
   "settings.nonSteamGames": "Non-Steam games",
   "settings.lookupEmulatedGames": "Look up emulated games",
   "settings.lookupEmulatedGamesDesc":
@@ -145,13 +155,16 @@ export const en = {
   "sections.deck": "Steam Deck compatibility",
   "sections.reviews": "Reviews",
   "sections.news": "Update history",
+  "sections.similar": "Similar games",
   "sections.hidden": "Hidden",
   "sections.collapsed": "Collapsed",
   "sections.expanded": "Expanded",
   "sections.shown": "Shown",
   "sections.title": "Game page sections",
-  "sections.subtitle": "Choose what shows under a game, and what starts open. Changes apply right away.",
+  "sections.subtitle": "Choose what shows under a game, in which order, and what starts open. Changes apply right away.",
   "sections.summary": "{shown} of {total} shown · {open} start expanded",
+  "sections.moveUp": "Move {section} up",
+  "sections.moveDown": "Move {section} down",
 
   // Version picker modal
   "versionPicker.unavailable": "Unavailable",
@@ -191,7 +204,15 @@ export const en = {
   "store.sectionDeck": "Steam Deck",
   "store.sectionReviews": "Reviews",
   "store.sectionNews": "Update history",
+  "store.sectionSimilar": "Similar games in your library",
   "store.noStoreData": "no store data",
+
+  // Similar games section, and the home screen suggestion
+  "similar.shares": "Shares {tags}",
+  "similar.neverPlayed": "never played",
+  "similar.hours": "{hours} h played",
+  "similar.underHour": "under an hour played",
+  "home.because": "Because you played {name}",
 
   // Description section
   "description.none": "No description available.",

@@ -72,8 +72,18 @@ export const ptBR: Record<TranslationKey, string> = {
   "settings.openReleasePage": "Abrir a página da release",
   "settings.whatsNew": "O que há de novo",
 
-  "settings.chooseSections": "Escolher seções",
+  "settings.chooseSections": "Escolher e reordenar seções",
   "settings.gamePage": "Página do jogo",
+  "settings.suggestions": "Sugestões",
+  "settings.homePick": "Sugerir um jogo na tela inicial",
+  "settings.homePickDesc":
+    "Coloca em primeiro lugar, na tela inicial, um jogo seu que você nunca jogou, com o motivo: um jogo parecido que você já jogou. Um novo a cada dia.",
+  "settings.homePickToday": "Hoje: {name}, porque você jogou {because}",
+  "settings.homePickNone":
+    "Nada para sugerir ainda. É preciso ter um jogo nunca jogado, bem avaliado e parecido com um que você jogou por 2 horas ou mais.",
+  "settings.homePickAnother": "Mostrar outro",
+  "settings.familyGames": "Incluir jogos da Família Steam",
+  "settings.familyGamesDesc": "Jogos semelhantes e sugestões também podem ser jogos compartilhados com você.",
   "settings.nonSteamGames": "Jogos não-Steam",
   "settings.lookupEmulatedGames": "Buscar jogos emulados",
   "settings.lookupEmulatedGamesDesc":
@@ -137,13 +147,16 @@ export const ptBR: Record<TranslationKey, string> = {
   "sections.deck": "Compatibilidade com Steam Deck",
   "sections.reviews": "Avaliações",
   "sections.news": "Histórico de atualizações",
+  "sections.similar": "Jogos semelhantes",
   "sections.hidden": "Oculta",
   "sections.collapsed": "Recolhida",
   "sections.expanded": "Expandida",
   "sections.shown": "Mostrada",
   "sections.title": "Seções da página do jogo",
-  "sections.subtitle": "Escolha o que aparece sob um jogo, e o que começa aberto. As mudanças aplicam na hora.",
+  "sections.subtitle": "Escolha o que aparece sob um jogo, em que ordem, e o que começa aberto. As mudanças aplicam na hora.",
   "sections.summary": "{shown} de {total} mostradas · {open} começam expandidas",
+  "sections.moveUp": "Mover {section} para cima",
+  "sections.moveDown": "Mover {section} para baixo",
 
   "versionPicker.unavailable": "Indisponível",
   "versionPicker.reinstall": "Reinstalar",
@@ -180,7 +193,14 @@ export const ptBR: Record<TranslationKey, string> = {
   "store.sectionDeck": "Steam Deck",
   "store.sectionReviews": "Avaliações",
   "store.sectionNews": "Histórico de atualizações",
+  "store.sectionSimilar": "Jogos semelhantes na sua biblioteca",
   "store.noStoreData": "sem dados da loja",
+
+  "similar.shares": "Em comum: {tags}",
+  "similar.neverPlayed": "nunca jogado",
+  "similar.hours": "{hours} h jogadas",
+  "similar.underHour": "menos de uma hora jogada",
+  "home.because": "Porque você jogou {name}",
 
   "description.none": "Nenhuma descrição disponível.",
 
