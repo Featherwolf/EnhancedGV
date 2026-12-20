@@ -1,5 +1,78 @@
 # Changelog
 
+## v0.22.0
+
+This release helps you pick something to play from the games you already own. Similar
+games and the home screen suggestion are on from the start, and each can be turned off.
+
+- **Similar games in your library.** A new section on the game page shows games
+  you own that are like this one, with the tags they share and how long you've
+  played them. Press A to open one. It's worked out on your device from the
+  store tags Steam already keeps for your library, so your library isn't sent
+  anywhere.
+  - Matches come from the tags players give games on Steam, so a loosely related
+    game can turn up now and then. The tags they share are always shown.
+  - **Choose what gets suggested** in Quick Access sets how close a match must be
+    and how good its reviews, here and on the home screen. Each game shows its match.
+  - Turn on **Show games you don't own** there, and the closest and best-reviewed
+    games from the Steam store join the row, marked "NOT OWNED".
+  - To turn it off: Quick Access → EnhancedGV → Game page →
+    **Choose and reorder sections** → set Similar games to Hidden.
+- **A suggestion on the home screen.** The home row starts with a well-reviewed
+  game you own but have never played. It says what it is and why: "Suggested
+  because you're playing Hades II".
+  - To turn it off: Quick Access → EnhancedGV → Suggestions →
+    **Suggest a game on the home screen**. With it off, the plugin leaves Steam's
+    home screen alone.
+  - It follows what you've played lately and what you've played most, taking
+    turns between them. Games that are installed, Deck Verified, or in Steam's own
+    Play Next list come up a little sooner.
+  - Every third one is picked at random from the games you've had for 6 months or
+    more and never played: "Suggested: owned since March 2021, never played".
+  - With **Show games you don't own** on, every third one is from the Steam store.
+    Press A to see it there.
+  - There's a new one each time Steam starts and every 6 hours, but never while
+    you're using the home screen. Nothing repeats until everything that fits has
+    had a turn. A game you start playing makes way for the next.
+  - **Show another** in Quick Access moves on right away. **Don't suggest this game**
+    keeps one out for good, and you can bring those back. Games you dismissed
+    from Steam's Play Next stay out too.
+  - The label stays on the game's art with CSS Loader themes that rearrange the
+    home screen, such as Art Hero, and stands in for Steam's "New to library" badge.
+- **Put sections in your order.** **Choose and reorder sections** in Quick Access
+  now has arrows to move each section up or down, videos and screenshots included.
+- **Made for a shared Deck.** Similar games and suggestions come from the library
+  and play history of whoever is signed in to Steam. Each Steam user has their own
+  section layout, suggestion and settings for both. The layout you have now is
+  everyone's starting point. Language, updates and IGDB stay the same for the whole
+  device.
+- **Steam Family games stay out of both** unless you turn on
+  **Include Steam Family games** under **Choose what gets suggested**.
+- **Faster and lighter.** The store content is asked for the moment you open a
+  game, rather than once its page has finished opening, so it shows up about half
+  a second sooner in our tests.
+  - Sections further down are built as you get near them, and the plugin no longer
+    measures the page while Steam is still drawing it, which caused short freezes.
+  - Game pages you've left no longer stay in memory.
+  - The download is about a quarter of the size.
+- **Every connection checks the server's certificate.** Two rare paths used to skip
+  the check: **Test trailer connectivity** in Quick Access retried without it, and a
+  device where Python couldn't set up its default security would have loaded store
+  content unchecked. Neither sent your IGDB credentials or anything else private. A
+  failed check now shows as an error. DeckyHub listed this as "Skips HTTPS checks".
+- **Clearer text.** Menus, descriptions and error messages are shorter and use the same
+  name for the same thing. The Portuguese now uses Steam's own terms.
+- **Fixed:** rows of thumbnails, reviews and covers made Steam log an error each
+  time a game page opened.
+- **Fixed:** an emulated game could show one of its DLC packs instead, when IGDB's
+  search left the game itself out (Super Smash Bros. Ultimate on the Switch). Games
+  matched before are checked again the next time you open them. Matches you chose
+  yourself stay as they are.
+- **Fixed:** updating the plugin could freeze Decky, and every plugin with it, until
+  Decky or the device was restarted.
+- **Fixed:** after updating from Quick Access, the panel stayed on the old version
+  and offered the same update again.
+
 ## v0.21.1
 
 - **The store panel holds steady when another plugin rebuilds the game page.**

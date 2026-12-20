@@ -6,10 +6,11 @@ import type { ReactElement } from "react";
 import { StorePanel } from "./components/StorePanel";
 import { captureNavFromElement, isCaptureLive, appidFromElement } from "./navBridge";
 import type { NavCapture } from "./navBridge";
-import { prefetchAppData, warmSettings } from "./hooks/useAppData";
+import { followSteamUser, prefetchAppData, warmSettings } from "./hooks/useAppData";
 import { getGameIdentity } from "./identity";
 import { watchEarlyNav, stopEarlyNav, replaySlotCrossing } from "./earlyNav";
 import { reattachHost, watchHostDetach } from "./hostReattach";
+import { homeCardMoved, homeCardTick } from "./homeCard";
 import {
   setDiag,
   markInjectApply,
@@ -161,6 +162,25 @@ const RETRY_MS = [0, 16, 40, 80, 140, 220, 340, 500, 750, 1100, 1600];
 // rebuilt page to be laid out before it is torn down (see hostReattach.ts).
 // Covers the whole retry burst.
 const REBUILD_GRACE_MS = 2000;
+// Run `fn` right after Steam's window has drawn a frame. The page is laid out then, so
+// looking where things are is free; at any other moment it makes the browser lay the
+// whole page out on the spot, which took up to 180 ms while a game page was being
+// built. A window that isn't drawing (hidden, or behind a game) gets a timer.
+function afterFrame(fn: () => void): void {
+  const win = getPanelDoc()?.defaultView;
+  let frame = 0;
+  let ran = false;
+  const once = () => {
+    if (ran) return;
+    ran = true;
+    clearTimeout(late);
+    win?.cancelAnimationFrame(frame); // or they pile up for as long as a game runs
+    fn();
+  };
+  const late = setTimeout(once, 1000);
+  frame = win?.requestAnimationFrame(() => setTimeout(once, 0)) ?? 0;
+}
+
 let burstTimers: ReturnType<typeof setTimeout>[] = [];
 let burstStartedAt = 0;
 
@@ -173,11 +193,14 @@ function scheduleNotify(): void {
   // Coalesce the burst of route renders Steam emits while a page settles.
   if (burstTimers.length && Date.now() - burstStartedAt < 120) return;
   clearBurst();
-  burstStartedAt = Date.now();
+  const mine = (burstStartedAt = Date.now());
   for (const ms of RETRY_MS) {
     burstTimers.push(
       setTimeout(() => {
-        if (notify()) clearBurst();
+        afterFrame(() => {
+          // Not if this burst has settled, or another has begun.
+          if (burstTimers.length && burstStartedAt === mine && notify()) clearBurst();
+        });
       }, ms)
     );
   }
@@ -220,6 +243,19 @@ function prefetchForRoute(): void {
   }
 }
 
+// Steam is opening a page: the earliest moment to ask for the store data, well
+// before there is a page to put it on. The standard Navigation API reports it;
+// route patches (see above) and history events don't.
+//
+// It only asks. Placing the panel here too showed the content sooner still, but
+// Steam's own page then took a quarter of a second longer to appear; waiting for it
+// to take focus costs it nothing, and the data is usually there by then.
+function onNavigate(): void {
+  if (appidFromLocation() != null) prefetchForRoute();
+}
+const navigation = (): EventTarget | undefined =>
+  (window as unknown as { navigation?: EventTarget }).navigation;
+
 // ---------- the single injector: a Decky-owned global component -------------
 function RestorePortalHost() {
   const probeRef = useRef<HTMLElement | null>(null);
@@ -243,6 +279,8 @@ function RestorePortalHost() {
     // A focus move onto an app page whose panel is missing (or still sits on a
     // left-behind, hidden copy of the page) starts the resync burst.
     const onFocusMove = () => {
+      const doc = probeRef.current?.ownerDocument;
+      if (doc) homeCardMoved(doc);
       const id = appidFromLocation();
       if (id != null && (id !== appid.current || !host.current?.offsetParent)) {
         prefetchForRoute();
@@ -407,7 +445,15 @@ function RestorePortalHost() {
     sync();
     // Heartbeat for everything the route render can't tell us about (tab
     // switches, page rebuilds). The fast path is the retry burst above.
-    const iv = setInterval(sync, 2000);
+    const iv = setInterval(() => {
+      followSteamUser();
+      afterFrame(() => {
+        if (disposed || unloaded) return;
+        sync();
+        const doc = probeRef.current?.ownerDocument;
+        if (doc) homeCardTick(doc);
+      });
+    }, 2000);
     return () => {
       disposed = true;
       listeners.delete(l);
@@ -442,7 +488,9 @@ export function patchLibraryApp() {
   unloaded = false;
   // Read the settings file once, now, so the first game page never waits on it
   // before it can start fetching store data.
+  followSteamUser();
   warmSettings();
+  navigation()?.addEventListener("currententrychange", onNavigate);
   const rootCls = token(basicAppDetailsSectionStylerClasses, "AppDetailsRoot") ?? null;
   const adcCls = token(basicAppDetailsSectionStylerClasses, "AppDetailsContainer") ?? null;
   log(
@@ -484,6 +532,7 @@ export function patchLibraryApp() {
 export function unpatchLibraryApp(patch: ReturnType<typeof patchLibraryApp>): void {
   unloaded = true;
   currentAppid = null;
+  navigation()?.removeEventListener("currententrychange", onNavigate);
   clearBurst();
   stopEarlyNav();
   notify(); // let the host detach + unmount its portal (Focusable RemoveChild runs cleanly)

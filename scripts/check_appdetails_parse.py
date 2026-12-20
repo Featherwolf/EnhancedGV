@@ -109,7 +109,7 @@ check("and carries the right game", res.get("name") == "No Man's Sky", res.get("
 
 res = norm_via({"1070560": {"success": False}}, 1070560)
 check("a real success:false is still reported as such",
-      res.get("ok") is False and "success=false" in str(res.get("error")), res.get("error"))
+      res.get("ok") is False and res.get("error") == main.NO_STORE_PAGE, res.get("error"))
 
 res = norm_via({"999": other})
 check("a wrong-game payload reports no entry, not the wrong game",
@@ -127,10 +127,10 @@ for empty in (None, {}, []):
 # _do() turns ANY exception into {"ok": False, "error": str(exc)}, so "it failed"
 # proves nothing about whether norm() crashed. Only its own messages count.
 NORM_MESSAGES = {
-    "Steam sent an empty or unreadable reply (often rate limiting); try again shortly",
-    "store returned no entry for this app",
-    "no store data (success=false)",
-    "no store data",
+    "Steam sent an empty or unreadable reply, often a sign of too many requests. Try again in a minute.",
+    "Steam sent no entry for this game",
+    main.NO_STORE_PAGE,
+    "Steam sent no data for this game",
 }
 
 # The regression the first version of this gate missed: a lone envelope carrying

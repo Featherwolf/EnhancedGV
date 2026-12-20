@@ -1,12 +1,15 @@
 import { callable } from "@decky/api";
 import { getShortcutLaunch } from "./identity";
 import type { ShortcutLaunch } from "./identity";
+import { steamUser } from "./steamUser";
 import type {
   AppData,
   AppDetails,
   DataProvider,
   PatchNotes,
+  HomePickState,
   PluginSettings,
+  StoreGame,
   PreparedUpdate,
   ReleaseList,
   Reviews,
@@ -34,10 +37,31 @@ export const getAllFromProvider = callable<
   AppData
 >("get_all_provider");
 
-export const getSettings = callable<[], PluginSettings>("get_settings");
+// Store tags of a Steam page the user doesn't own (a non-Steam game's match).
+export const getStoreTags = callable<[appid: number], { ok: boolean; tags?: number[] }>(
+  "get_store_tags"
+);
 
-export const setSettings = callable<[settings: PluginSettings], { ok: boolean }>(
+// What Steam's store lists as similar to a game, tags included, for "Show games you
+// don't own".
+export const getStoreSimilar = callable<
+  [appid: number, lang: string, cc: string],
+  { ok: boolean; items?: StoreGame[] }
+>("get_store_similar");
+
+// Section layout and suggestion switches are each Steam user's own; the backend
+// keeps them apart by the account these name.
+const getSettingsCall = callable<[user: string], PluginSettings>("get_settings");
+export const getSettings = () => getSettingsCall(steamUser());
+
+const setSettingsCall = callable<[settings: PluginSettings, user: string], { ok: boolean }>(
   "set_settings"
+);
+export const setSettings = (settings: PluginSettings) => setSettingsCall(settings, steamUser());
+
+export const getHomePick = callable<[user: string], HomePickState>("get_home_pick");
+export const setHomePick = callable<[user: string, state: HomePickState], { ok: boolean }>(
+  "set_home_pick"
 );
 
 export const clearCache = callable<[], { ok: boolean; removed: number }>(

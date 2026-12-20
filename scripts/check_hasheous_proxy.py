@@ -121,7 +121,8 @@ if LIVE:
             g = main._from_hasheous_proxy(g)
             print(f"       {main._igdb_pick(g, 'id')}: {main._igdb_pick(g, 'name')!r} "
                   f"(game_type {main._igdb_pick(g, 'game_type')}, "
-                  f"edition of {main._igdb_pick(g, 'version_parent') or '-'})")
+                  f"edition of {main._igdb_pick(g, 'version_parent') or '-'}, "
+                  f"adds to {main._igdb_pick(g, 'parent_game') or '-'})")
     except urllib.error.HTTPError as exc:
         print(f"     (search for Smash: HTTP {exc.code})")
     P = main.Plugin()
@@ -420,6 +421,26 @@ sent.clear()
 r = run(P._hasheous_igdb_resolve("Smash Bros Ultimate", "Nintendo Switch"))
 check("both came back, neither title exact: the game, not its edition, and no extra request",
       r.get("id") == 90101 and len(sent) == 1, (r, [x.full_url for x in sent]))
+# What the search answered from December 2026: not the game, only a DLC bundle
+# that names no game, and mods that do.
+SMASH_DLC = {"id": 133834, "name": "Super Smash Bros. Ultimate: Fighters Pass Vol. 2", "game_type": 3,
+             "version_parent": 0, "parent_game": 0, "first_release_date": "2020-01-28T00:00:00+00:00"}
+SMASH_MOD = {"id": 385636, "name": "Super Smash Bros. Ultimate: Chaos Moveset", "game_type": 5,
+             "version_parent": 0, "parent_game": 90101, "first_release_date": "2025-12-24T00:00:00+00:00"}
+for order, hits in (("first", [SMASH_DLC, SMASH_MOD]), ("last", [SMASH_MOD, SMASH_DLC])):
+    SEARCH[(130, "Super Smash Bros. Ultimate")] = hits
+    sent.clear()
+    r = run(P._hasheous_igdb_resolve("Super Smash Bros. Ultimate", "Nintendo Switch"))
+    check(f"only add-ons came back, the one naming no game {order}: the game the other adds to",
+          (r.get("id"), r.get("name"), r.get("year"), r.get("exact"), len(sent))
+          == (90101, "Super Smash Bros. Ultimate", "2018", True, 2), (r, [x.full_url for x in sent]))
+SEARCH[(130, "Super Smash Bros. Ultimate")] = [SMASH_DLC]
+r = run(P._hasheous_igdb_resolve("Super Smash Bros. Ultimate", "Nintendo Switch"))
+check("only an add-on naming no game came back: it stands rather than nothing", r.get("id") == 133834, r)
+check("a match saved before this is worked out again, unless the user chose it",
+      main._match_is_stale({"provider": "igdb", "provider_id": 133834, "source": "auto", "gen": 3})
+      and not main._match_is_stale({"provider": "igdb", "provider_id": 133834, "source": "manual", "gen": 3}))
+SEARCH[(130, "Super Smash Bros. Ultimate")] = [SMASH_SE]
 GAMES_BY_ID.clear()
 sent.clear()
 r = run(P._hasheous_igdb_resolve("Super Smash Bros. Ultimate", "Nintendo Switch"))

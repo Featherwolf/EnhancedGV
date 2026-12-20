@@ -66,6 +66,12 @@ function ensureInitialized() {
   window.addEventListener(LANGUAGE_UPDATED_EVENT, refreshLanguage);
 }
 
+/** Plugin unload: without this, each reload left a listener behind. */
+export function stopTranslations(): void {
+  window.removeEventListener(LANGUAGE_UPDATED_EVENT, refreshLanguage);
+  initialized = false;
+}
+
 export function getLanguage(): Language {
   return currentLanguage;
 }
@@ -77,6 +83,11 @@ export function translate(key: TranslationKey, vars?: Record<string, string | nu
     (acc, [name, value]) => acc.split(`{${name}}`).join(String(value)),
     template,
   );
+}
+
+/** A month and year in the interface's language: "March 2021". */
+export function monthYear(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString(currentLanguage, { month: "long", year: "numeric" });
 }
 
 /**

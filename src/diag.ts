@@ -26,22 +26,9 @@ export interface DiagState {
     news: boolean;
     deck: boolean;
   } | null;
-  // --- layout probe (set by StorePanel measuring its own DOM node) ---
-  // Distinguishes the three "renders but not seen" failure modes:
-  //   h === 0            -> clipped / collapsed by parent layout
-  //   onScreen === false -> laid out off the viewport (scrolled away / positioned away)
-  //   covered === true   -> painted but another element sits on top (z-index/float)
-  panelRect: {
-    w: number;
-    h: number;
-    top: number;
-    left: number;
-    vw: number;
-    vh: number;
-    onScreen: boolean;
-    covered: boolean;
-    hidden?: boolean; // display:none ancestor at every measure attempt
-  } | null;
+  // Where the panel is in its window, while the diagnostics are open. h === 0 means
+  // the page's layout collapsed it; top beyond vh, that it is off the screen.
+  panelRect: { w: number; h: number; top: number; vh: number } | null;
 }
 
 const EMPTY: DiagState = {
@@ -186,8 +173,8 @@ export function getVideoNote(): string {
   return videoNote;
 }
 
-// The Steam UI document the panel actually mounted into (stashed by the layout
-// probe). The plugin's own `document` global is a hidden ~1px context — DOM-level
+// The Steam UI document the panel mounts into (stashed by the panel's host in
+// patchLibraryApp.tsx). The plugin's own `document` global is a hidden ~1px context — DOM-level
 // injection must target this one.
 let lastPanelDoc: Document | null = null;
 export function stashPanelDoc(doc: Document | null | undefined): void {
@@ -197,100 +184,29 @@ export function getPanelDoc(): Document | null {
   return lastPanelDoc;
 }
 
-// True when a hit-test landed inside Steam's menu chrome (Quick Access / main
-// menu overlays). Measuring "covered" through an open menu would misreport a
-// healthy panel as occluded — the QAM is the very surface used to READ this
-// diagnostic, so it is frequently open during re-measures.
-function isMenuChrome(node: Node | null): boolean {
-  let n: HTMLElement | null = node instanceof HTMLElement ? node : null;
-  for (let i = 0; n && i < 12; i++) {
-    const cls = typeof n.className === "string" ? n.className.toLowerCase() : "";
-    if (
-      cls.includes("quickaccess") ||
-      cls.includes("mainmenu") ||
-      cls.includes("backgroundglass") ||
-      cls.includes("steamdeckoverlay")
-    ) {
-      return true;
-    }
-    n = n.parentElement;
-  }
-  return false;
+// The panel on screen, for measurePanel.
+let panel: HTMLElement | null = null;
+export function trackPanel(el: HTMLElement | null): () => void {
+  panel = el;
+  return () => {
+    if (panel === el) panel = null; // or the whole page stays in memory with it
+  };
 }
 
-// Measure a mounted panel node and record where it actually landed on screen.
-// Called from StorePanel via a layout effect + a rAF (after Steam's transitions
-// settle). Non-fatal on any DOM/API gap.
-export function reportPanelRect(el: HTMLElement | null): void {
-  try {
-    if (!el || typeof el.getBoundingClientRect !== "function") {
-      setDiag({ panelRect: null });
-      return;
-    }
-    // CRITICAL: measure against the window the panel actually LIVES in. Decky
-    // plugin code runs in a hidden shared JS context whose own `window` is ~1px
-    // (observed on-device as "vh 1" + a bogus OFF-SCREEN verdict) — the panel is
-    // mounted into Steam's UI document, so viewport size and hit-testing must
-    // come from el.ownerDocument/defaultView, not our globals.
-    const doc = el.ownerDocument ?? document;
-    const win = doc.defaultView ?? window;
-    stashPanelDoc(el.ownerDocument);
-    // display:none ancestor (page transition / overlay) -> geometry is meaningless.
-    // Record an explicit "hidden" reading ONLY if we have nothing yet (a first-and-
-    // only hidden reading is diagnostic); never overwrite a real reading with it.
-    if (!el.isConnected || el.offsetParent === null) {
-      if (!state.panelRect) {
-        setDiag({
-          panelRect: {
-            w: 0,
-            h: 0,
-            top: 0,
-            left: 0,
-            vw: win.innerWidth || 0,
-            vh: win.innerHeight || 0,
-            onScreen: false,
-            covered: false,
-            hidden: true,
-          },
-        });
-      }
-      return;
-    }
-    const r = el.getBoundingClientRect();
-    const vw = win.innerWidth || 0;
-    const vh = win.innerHeight || 0;
-    const onScreen =
-      r.height > 0 &&
-      r.width > 0 &&
-      r.bottom > 0 &&
-      r.top < vh &&
-      r.right > 0 &&
-      r.left < vw;
-    // Covered check: sample the panel's on-screen centre and see whether the
-    // top-most painted element is us (or a descendant of us).
-    let covered = false;
-    if (onScreen) {
-      const cx = Math.min(Math.max((r.left + r.right) / 2, 1), vw - 1);
-      const cy = Math.min(Math.max((r.top + r.bottom) / 2, 1), vh - 1);
-      const hit = doc.elementFromPoint(cx, cy) as Node | null;
-      if (hit && isMenuChrome(hit)) return; // menu overlay open: keep previous reading
-      covered = !(hit && (hit === el || el.contains(hit)));
-    }
-    setDiag({
-      panelRect: {
-        w: Math.round(r.width),
-        h: Math.round(r.height),
-        top: Math.round(r.top),
-        left: Math.round(r.left),
-        vw,
-        vh,
-        onScreen,
-        covered,
-      },
-    });
-  } catch {
-    /* defensive: never break render over a probe */
-  }
+// Where the panel is and how big, for the diagnostics readout. Only called while
+// that is showing: measuring makes Steam lay out the whole page on the spot, and
+// doing it on every render caused the longest freezes as a game page opened.
+export function measurePanel(): void {
+  const r = panel?.isConnected ? panel.getBoundingClientRect() : null;
+  setDiag({
+    panelRect: r && {
+      // Against the window the panel is in: the plugin's own is a hidden ~1px one.
+      vh: panel?.ownerDocument.defaultView?.innerHeight ?? 0,
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      top: Math.round(r.top),
+    },
+  });
 }
 
 export function setDiag(patch: Partial<DiagState>): void {

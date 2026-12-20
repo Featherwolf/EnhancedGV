@@ -114,8 +114,42 @@ jobs:
       - name: Check the in-plugin updater installs only checked releases
         run: python3 scripts/check_update_install.py
 
+      # Every HTTPS request verifies certificates, with no unverified fallback:
+      # whoever can make the check fail then chooses the store HTML, the panel's
+      # URLs and the updater's release data. Plugin audits flag such code (it
+      # showed on DeckyHub as "Skips HTTPS checks") and read comments too.
+      - name: Check TLS certificates are always verified
+        run: python3 scripts/check_tls_verified.py
+
+      # Told to stop at the wrong moment, the backend used to spin until Decky killed
+      # it, which during an update could leave Decky itself spinning until a restart.
+      - name: Check the backend quits when Decky says stop
+        run: python3 scripts/check_quits_when_told.py
+
+      # A Deck is often shared. Section layout and the suggestion switches belong to
+      # one Steam user, but live in the same settings.json as the device's settings
+      # and the IGDB secret: nobody's may leak into, or overwrite, anyone else's.
+      - name: Check each Steam user's settings stay their own
+        run: python3 scripts/check_user_settings.py
+
+      # "Show games you don't own" takes a list from the store and shows it: only
+      # released games, covers only from Steam's CDN, two requests a week per game.
+      - name: Check games from the store are fit to show
+        run: python3 scripts/check_store_similar.py
+
       - name: Install dependencies
         run: npm install
+
+      # Similar games, the home suggestion and the section order are plain functions;
+      # this checks them without Steam. Needs the TypeScript installed above.
+      - name: Check similar games, the home suggestion and section order
+        run: node scripts/check_similar.mjs
+
+      # Decky leaves the replaced version's Quick Access panel open after an update.
+      # What puts the new one there uses Decky's internals, so it must only ever
+      # touch our own outdated panel, and fail quietly elsewhere.
+      - name: Check the open panel is the new version's after an update
+        run: node scripts/check_update_panel.mjs
 
       - name: Type-check
         run: npx tsc --noEmit
@@ -139,8 +173,10 @@ jobs:
           # the store's build names the folder after the submodule directory.)
           PLUGIN=EnhancedGV
           rm -rf "dist_pkg/$PLUGIN"
-          mkdir -p "dist_pkg/$PLUGIN"
-          cp -r dist "dist_pkg/$PLUGIN/dist"
+          mkdir -p "dist_pkg/$PLUGIN/dist"
+          # Without the source map: 1.9 MB that only developer tools would load,
+          # and nearly three quarters of the download.
+          sed '/^\/\/# sourceMappingURL=/d' dist/index.js > "dist_pkg/$PLUGIN/dist/index.js"
           cp main.py plugin.json package.json decky.pyi LICENSE README.md CHANGELOG.md "dist_pkg/$PLUGIN/"
           if [ -n "${HASHEOUS_CLIENT_API_KEY}" ]; then
             printf '%s' "${HASHEOUS_CLIENT_API_KEY}" > "dist_pkg/$PLUGIN/hasheous_client_key"

@@ -33,14 +33,23 @@ import type { UpdateInfo } from "../types";
 import { getGameIdentity } from "../identity";
 import { providerLabel } from "../providers";
 import { PatchNotesModal } from "./PatchNotesModal";
+import { SuggestionsModal, suggestionSummary } from "./SuggestionsModal";
 import { VersionPickerModal } from "./VersionPickerModal";
 import { SectionsModal, sectionSummary } from "./SectionsModal";
+import {
+  currentPick,
+  hiddenCount,
+  hidePick,
+  onPickChange,
+  refreshPick,
+} from "../homePick";
 import { canInstallInPlace, installRelease } from "../updater";
 import { onMatchChanged, emitMatchChanged } from "../matches";
 import { resolveLanguage, resolveCountry, languageDiag } from "../lang";
-import { primeSettings, clearFrontendCache, getFetchInfo } from "../hooks/useAppData";
+import { followSettings, primeSettings, clearFrontendCache, getFetchInfo } from "../hooks/useAppData";
 import {
   getDiag,
+  measurePanel,
   subscribeDiag,
   getStoreRenders,
   getProbeCounters,
@@ -50,7 +59,7 @@ import {
 import type { DiagState } from "../diag";
 import { DEFAULT_EXPANDED } from "../types";
 import type { PluginSettings } from "../types";
-import { useTranslation, LANGUAGE_UPDATED_EVENT } from "../i18n";
+import { monthYear, useTranslation, LANGUAGE_UPDATED_EVENT } from "../i18n";
 import type { TranslationKey, LanguagePreference } from "../i18n";
 
 const DEFAULTS: PluginSettings = {
@@ -61,6 +70,7 @@ const DEFAULTS: PluginSettings = {
     reviews: true,
     news: true,
     deck: true,
+    similar: true,
   },
   expanded: { ...DEFAULT_EXPANDED },
   language: "auto",
@@ -123,6 +133,85 @@ function Hint({ children, color }: { children: ReactNode; color?: string }) {
   );
 }
 
+// The home screen suggestion. What may be suggested, there and in Similar games, has a
+// dialog of its own (SuggestionsModal), like the sections of the game page.
+function Suggestions({
+  settings,
+  persist,
+}: {
+  settings: PluginSettings;
+  persist: (next: PluginSettings) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [pick, setPick] = useState(currentPick);
+  const [hidden, setHidden] = useState(hiddenCount);
+  useEffect(() => {
+    const off = onPickChange(() => {
+      setPick(currentPick());
+      setHidden(hiddenCount());
+    });
+    // Steam may still have been loading the library when the plugin started.
+    if (!currentPick()) refreshPick();
+    return off;
+  }, []);
+  return (
+    <PanelSection title={t("settings.suggestions")}>
+      <PanelSectionRow>
+        <ToggleField
+          label={t("settings.homePick")}
+          description={t("settings.homePickDesc")}
+          checked={!!settings.homePick}
+          onChange={(v: boolean) => void persist({ ...settings, homePick: v })}
+        />
+      </PanelSectionRow>
+      {!!settings.homePick && (
+        <PanelSectionRow>
+          <Hint>
+            {!pick
+              ? t("settings.homePickNone")
+              : !pick.because
+                ? t("settings.homePickNowWaiting", {
+                    name: pick.game.name,
+                    since: monthYear(pick.since),
+                  })
+                : t(pick.playing ? "settings.homePickNowPlaying" : "settings.homePickNow", {
+                    name: pick.game.name,
+                    because: pick.because.name,
+                  }) + (pick.store ? ` · ${t("similar.notOwned")}` : "")}
+          </Hint>
+        </PanelSectionRow>
+      )}
+      {!!settings.homePick && pick && (
+        <>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={() => refreshPick(true)}>
+              {t("settings.homePickAnother")}
+            </ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={hidePick}>
+              {t("settings.homePickHide")}
+            </ButtonItem>
+          </PanelSectionRow>
+        </>
+      )}
+      <PanelSectionRow>
+        <Hint>{suggestionSummary(settings, hidden, t)}</Hint>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          onClick={() =>
+            showModal(<SuggestionsModal initial={settings} onSave={(next) => void persist(next)} />)
+          }
+        >
+          {t("suggestions.choose")}
+        </ButtonItem>
+      </PanelSectionRow>
+    </PanelSection>
+  );
+}
+
 function tri(v: boolean | null): string {
   return v == null ? "—" : v ? "yes" : "NO";
 }
@@ -143,7 +232,7 @@ const CODEC_SUPPORT: string = (() => {
 function describeFetch(): string {
   const f = getFetchInfo();
   if (f.startedAt && !f.settledAt) {
-    return `${f.note} — ${Math.round((Date.now() - f.startedAt) / 1000)}s`;
+    return `${f.note} · ${Math.round((Date.now() - f.startedAt) / 1000)}s`;
   }
   if (f.settledAt) {
     const took = f.startedAt ? ` in ${Math.round((f.settledAt - f.startedAt) / 1000)}s` : "";
@@ -509,7 +598,7 @@ export function QuickAccessSettings() {
   const [storeRenders, setStoreRenders] = useState<number>(getStoreRenders());
   // Live backend health probe: a dead/stale Python backend makes callables hang
   // forever (panel stuck on "loading" with no error), so surface it directly.
-  const [backend, setBackend] = useState<string>("checking…");
+  const [backend, setBackend] = useState<string>("Checking…");
   const [fetch, setFetch] = useState<string>(describeFetch());
   const [probes, setProbes] = useState(getProbeCounters());
   const [videoNote, setVideoNoteState] = useState(getVideoNote());
@@ -628,6 +717,9 @@ export function QuickAccessSettings() {
     };
   }, []);
 
+  // Someone else signing in to Steam while this is open brings their settings.
+  useEffect(() => followSettings((s) => setLocal((cur) => ({ ...cur, ...s }))), []);
+
   // The automatic update check must wait for the SAVED settings: running it
   // from the initial DEFAULTS closure checked the stable channel even when the
   // user had the beta channel on, and nothing re-ran it once settings loaded.
@@ -643,6 +735,7 @@ export function QuickAccessSettings() {
   useEffect(() => {
     if (!qamVisible || !showDiag) return;
     const iv = setInterval(() => {
+      measurePanel();
       setStoreRenders(getStoreRenders());
       setFetch(describeFetch());
       setProbes(getProbeCounters());
@@ -761,18 +854,6 @@ export function QuickAccessSettings() {
         />
       )}
 
-      <PanelSection title={t("settings.language")}>
-        <PanelSectionRow>
-          <DropdownItem
-            label={t("settings.language")}
-            description={t("settings.languageDesc")}
-            rgOptions={languageChoices(t).map((c) => ({ data: c.pref, label: c.label }))}
-            selectedOption={settings.uiLanguage ?? "auto"}
-            onChange={(data) => void persist({ ...settings, uiLanguage: data.data as LanguagePreference })}
-          />
-        </PanelSectionRow>
-      </PanelSection>
-
       <PanelSection title={t("settings.gamePage")}>
         <PanelSectionRow>
           <Hint>{sectionSummary(settings, t)}</Hint>
@@ -789,6 +870,8 @@ export function QuickAccessSettings() {
         </PanelSectionRow>
       </PanelSection>
 
+      <Suggestions settings={settings} persist={persist} />
+
       <PanelSection title={t("settings.nonSteamGames")}>
         <PanelSectionRow>
           <ToggleField
@@ -799,6 +882,18 @@ export function QuickAccessSettings() {
           />
         </PanelSectionRow>
         {!!settings.nonSteamSources && <NonSteamArtwork />}
+      </PanelSection>
+
+      <PanelSection title={t("settings.language")}>
+        <PanelSectionRow>
+          <DropdownItem
+            label={t("settings.language")}
+            description={t("settings.languageDesc")}
+            rgOptions={languageChoices(t).map((c) => ({ data: c.pref, label: c.label }))}
+            selectedOption={settings.uiLanguage ?? "auto"}
+            onChange={(data) => void persist({ ...settings, uiLanguage: data.data as LanguagePreference })}
+          />
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title={t("settings.updates")}>

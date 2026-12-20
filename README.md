@@ -1,62 +1,139 @@
 # EnhancedGV
 
-*Enhanced Game View — brings the Steam store page onto your library game-detail page.*
+***Enhanced Game View**: find your next game in the library you already own.*
 
 <a href="https://ko-fi.com/feather_wolf"><img alt="Support EnhancedGV on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20EnhancedGV-FF5E5B?logo=kofi&logoColor=white"></a>
 
-A [Decky Loader](https://decky.xyz/) plugin for SteamOS / Steam Deck that brings
-the content normally shown on a game's **store page** — trailers, screenshots,
-description, features, reviews, Steam Deck compatibility and update history —
-onto the game's **library details page**, rendered *below* the header so it never
-covers or blocks the **Play** button. It works on **non-Steam games** too, by
-matching them to a Steam store page automatically — and for emulated titles that
-have no Steam page at all, it can pull metadata, cover art and screenshots
-through [Hasheous](#metadata-and-artwork-for-emulated--non-steam-games) with no
-account needed. Free [IGDB credentials](#igdb-credentials-optional) are optional.
+![Steam's home screen, starting with Two Point Campus and the label: Suggested because you played Cities: Skylines](screenshots/05-home-suggestion.jpg)
 
-![EnhancedGV on the library game-detail page](screenshots/01-game-detail-summary.jpg)
+You have hundreds of games and nothing to play. You scroll, read a few titles you
+bought three sales ago, can't remember what they are, and scroll some more. By the
+time something looks right, the evening is over.
 
-## What it adds to the library page
+EnhancedGV is a [Decky Loader](https://decky.xyz/) plugin for Steam Deck and
+SteamOS that helps you get from *"what should I play?"* to playing:
 
-Injected into the scrollable content area beneath the hero/Play button:
+- **Can't decide?** The home screen suggests one game you own but have never
+  played, and says why: *"Suggested because you're playing Hades II"*. There's a
+  new one each time Steam starts.
+- **Forgot you even own it?** Every third suggestion is a random one that has been
+  waiting for 6 months or more: *"Suggested: owned since March 2021, never played"*.
+- **Forgot what a game is?** Its library page now has the trailer, screenshots,
+  description and reviews from the Steam store. You don't have to leave your library
+  or look it up on your phone.
+- **Liked something and want more of it?** **Similar games** shows what else you own
+  that's like it, with the tags they share. It can also show
+  [games you don't own](#similar-games-and-how-they-are-matched).
+- **Sharing your Deck?** Whoever picks it up can see what each game is before they
+  press Play. Each Steam user gets suggestions from their own games and their own
+  layout.
 
-| Section | Source | Contents |
-|---|---|---|
-| **Header row** | store + deck | Review summary + Steam Deck compatibility badge |
-| **Media** | `appdetails` | Autoplaying trailers + screenshots — D-pad to browse, A to play/zoom, Y fullscreen, X mute |
-| **About this game** | `appdetails` | Full description (sanitized HTML, with images and animated clips), expandable |
-| **Features & details** | `appdetails` | Genres/categories, developer, publisher, release date, platforms, controller support, Metacritic, price, languages |
-| **Steam Deck compatibility** | deck report | Verified/Playable/Unsupported + reviewer notes |
-| **Reviews** | `ajaxappreviews` | All-time / recent / Steam Deck players' / localized scores, positive %, filter chips (All, Positive, Negative, Steam Deck), selectable review cards (A to read in full) |
-| **Update history** | `ISteamNews` | Recent patch notes / announcements (tap to read) |
-
-Everything is gamepad-navigable, each section is collapsible, and store content
-follows your Steam client's language. Section visibility, default-expanded state,
-per-game matching, and cache clearing are controlled from the plugin's **Quick
-Access** panel.
+Suggestions are worked out on your device and your library isn't sent anywhere. There's
+no account to make, and the **Play** button is never covered. All of this is on when you
+install it, except games you don't own, and [each part can be turned off](#turning-things-off).
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Media gallery with a streaming trailer and thumbnail carousel](screenshots/02-media-gallery-trailer.jpg) | ![All sections and the library tab strip](screenshots/03-sections-overview.jpg) |
-| *Media gallery — trailers stream in place; A pauses, Y fullscreen, X mutes.* | *Collapsible sections: About, Features, Steam Deck, Reviews, Update history.* |
-| ![Expanded reviews with score summary and filter chips](screenshots/04-reviews.jpg) | ![Game summary below the Play button](screenshots/01-game-detail-summary.jpg) |
-| *Reviews — all-time / recent / localized scores, filter chips, selectable cards.* | *The store summary sits below Play, never covering it.* |
+| ![Slime Rancher 2's library page, with a short description, review score and Deck rating under the Install button](screenshots/01-game-detail-summary.jpg) | ![A DAVE THE DIVER trailer playing above a strip of screenshots](screenshots/02-media-gallery-trailer.jpg) |
+| *What is this game? The short answer sits right below Play or Install.* | *Trailers play in place. A pauses, Y goes fullscreen, X mutes.* |
+| ![Farming and life sims from the same library, listed on Stardew Valley's page](screenshots/06-similar-games.jpg) | ![Hollow Knight's review scores, filters and reviews](screenshots/04-reviews.jpg) |
+| *Finished Stardew Valley? Here's what you own that's like it, and why.* | *Reviews: all-time, recent and in your language, with filters.* |
+| ![The dialog that hides, collapses and reorders each section](screenshots/03-sections-overview.jpg) | ![The Suggestions switches in Quick Access](screenshots/07-quick-access.jpg) |
+| *Hide any section, choose which start open, and put them in your order.* | *Suggestions in Quick Access: show another, or turn them off.* |
+
+## Turning things off
+
+Open the **Quick Access menu** (the **⋯** button) and choose **EnhancedGV**:
+
+| To turn off | Do this |
+|---|---|
+| The suggestion on the home screen | **Suggestions** → switch off **Suggest a game on the home screen** |
+| Just this one suggestion | **Suggestions** → **Show another**, or **Don't suggest this game** to keep it out for good |
+| **Similar games**, or any other section | **Game page** → **Choose and reorder sections** → set it to **Hidden** |
+
+**Suggestions → Choose what gets suggested** has the rest. There you can add Steam Family
+games and [games you don't own](#similar-games-and-how-they-are-matched), which both start
+off, and set how close and how well reviewed a game must be.
+
+Changes apply right away, and only for the Steam user who is signed in.
+
+## Similar games, and how they are matched
+
+**Similar games** and the "because you played" suggestions come from the **tags players
+give games on Steam**. Two games match when they share enough tags, and the tags at the
+top of a game's list count for the most. **Similar games** always shows the shared tags, so
+you can see why a game is there.
+
+That makes it a nudge, not a verdict. Tags say what a game is made of, not how it
+feels, so a loosely related game will turn up now and then: a cozy delivery game can
+bring up a big racing game, because both are about driving around an open world. The
+closest matches come first. If a suggestion on the home screen isn't for you, **Don't
+suggest this game** keeps it out for good.
+
+**Setting the bar.** **Suggestions → Choose what gets suggested** has two sliders:
+
+- **Minimum match** (50% to start with): how much a game must have in common with the one
+  it's suggested for. Raise it for fewer, closer games.
+- **Minimum review score** (75% to start with): the share of positive reviews on Steam.
+  **Similar games** always shows the games you own, whatever their score.
+
+![The dialog with both switches and both sliders](screenshots/09-what-gets-suggested.jpg)
+
+**Games you don't own.** Turn on **Show games you don't own** in the same place and the
+closest and best-reviewed ones join the row, marked **NOT OWNED** and sorted with yours by
+how close they are. Every third suggestion on the home screen is one of them too. Press A
+on one to see it in the Steam store. They come from Steam's own "more like this" list, and
+are matched the same way as the rest.
+
+![Stardew Valley's similar games, with games from the library and games not owned in one row](screenshots/08-games-not-owned.jpg)
+
+## What it adds to the library page
+
+Below the header and the Play button, in the page's own scrolling area:
+
+| Section | Contents |
+|---|---|
+| **Summary** | What the game is about, its review score and its Steam Deck compatibility |
+| **Videos & screenshots** | Trailers that play in place, and screenshots. The D-pad browses, A plays or zooms, Y goes fullscreen, X mutes |
+| **About this game** | The full store description, with its images and animated clips |
+| **Similar games** | Games in your library like this one, with the tags they share and how long you've played them. Can also show games you don't own |
+| **Features & details** | Genres, developer, publisher, release date, platforms, controller support, Metacritic, price, languages |
+| **Steam Deck compatibility** | Verified, Playable or Unsupported, with the reviewer's notes |
+| **Reviews** | Scores for all time, recent reviews, Steam Deck players and your language, filters (All, Positive, Negative, Steam Deck), and reviews to read in full |
+| **Update history** | Recent patch notes and announcements |
+
+Everything works with the gamepad, and store content follows your Steam client's
+language.
+
+It works on **non-Steam games** too, by matching them to a Steam store page
+automatically. For emulated games with no Steam page at all, it can get details,
+cover art and screenshots through
+[Hasheous](#metadata-and-artwork-for-emulated--non-steam-games), with no account
+needed. Your own free [IGDB credentials](#igdb-credentials-optional) are optional.
 
 ## How it works
 
 - **Frontend** (`src/`, TypeScript/React via `@decky/api` + `@decky/ui`):
-  deliberately **does not patch Steam's render function or mutate its render
-  output** — so it coexists cleanly with other library plugins. Instead it mounts
+  on the game page it deliberately **does not patch Steam's render function or
+  mutate its render output** — so it coexists cleanly with other library plugins.
+  Instead it mounts
   one component in Decky's own tree (`addGlobalComponent`), finds the visible app
   page in the DOM, reads that page's app ID from its React fiber, and
   `createPortal`s `<StorePanel/>` into a host `<div>` placed just below the header
   and above the tab strip — re-providing the page's gamepad-focus node so the
   panel stays controller-navigable. The route patch is read-only. Every step is
   guarded, so a Steam client update degrades to "no panel" rather than crashing.
-- **Getting on screen fast**: the route render starts the store fetch straight
-  away and kicks off a short retry burst that injects the host the moment the
+- **The home screen suggestion** is the one thing that changes what Steam draws: it
+  wraps the component behind the home row and hands Steam the same list with the
+  suggested game first (`src/homeCard.tsx`). Steam can't draw a game that isn't in the
+  library, so for one of those the plugin draws the card and the picture behind it. If
+  anything there fails, Steam's own row is shown. Which game to suggest is worked out from
+  tags, play time, review scores and the date you got each game, all of which the Steam
+  client already has.
+- **Getting on screen fast**: opening a game starts the store fetch straight
+  away, and a short retry burst injects the host the moment the
   page is laid out (a 2 s heartbeat then just covers tab switches and page
   rebuilds). Store details paint as soon as they land — reviews, update history
   and the Deck report fill in behind a shimmer — and the loading placeholder is
@@ -77,8 +154,11 @@ Access** panel.
 
 Data sources (no API key required): store **appdetails**, reviews
 (**ajaxappreviews**, what the store page itself uses), store **search** (`storesearch`, for
-matching non-Steam games), news (**ISteamNews**), and the Steam Deck
-**compatibility report** — plus a read-only GitHub Releases check for update
+matching non-Steam games), news (**ISteamNews**), the Steam Deck
+**compatibility report**, a store page's **tags** (for **Similar games**, when a
+non-Steam game matches a Steam game you don't own), and, with **Show games you don't
+own** on, the store's **more like this** page and the names, tags, covers and review
+scores of the games on it — plus a read-only GitHub Releases check for update
 notifications. Per-game matches are stored locally and never leave your device.
 
 ## Install on a Steam Deck / SteamOS device
@@ -146,12 +226,28 @@ game first so the game-specific options appear.
 
 ### After installing
 
-- **Game page → Choose sections** — set each section (videos & screenshots,
-  About, Features & details, Steam Deck, Reviews, Update history) to Hidden,
-  Collapsed or Expanded.
-- **Store language** follows your Steam client language automatically (there's no
-  in-app language picker); **Troubleshooting → Show diagnostics** shows the
-  language it detected.
+- **Game page → Choose and reorder sections** — set each section (About this game, Features
+  & details, Steam Deck compatibility, Reviews, Update history, Similar games) to
+  **Hidden**, **Collapsed** or **Expanded**, and Videos & screenshots to **Hidden** or
+  **Shown**. The arrows move a section up or down.
+- **Suggestions → Suggest a game on the home screen** (on by default) — starts the
+  home row with a well-reviewed game you own but have never played, and says why. Most
+  are like a game you've played lately or a lot. Every third one is picked at random from
+  the games you've had for 6 months or more. There's a new one each time Steam starts and
+  every 6 hours, but never while you're using the home screen. **Show another** moves on
+  now, and **Don't suggest this game** keeps that game out.
+- **Suggestions → Choose what gets suggested** — for the home screen and **Similar games**:
+  - **Include Steam Family games** (off by default) adds games shared with you.
+  - **Show games you don't own** (off by default) adds games from the Steam store.
+  - **Minimum match** and **Minimum review score** keep out games that are less similar or
+    have worse reviews.
+  - **Bring back hidden suggestions** undoes every **Don't suggest this game**.
+- **Shared device?** The section layout and suggestion settings are separate for each
+  Steam user, and suggestions come only from the signed-in user's games. Language,
+  updates and IGDB credentials are shared by the whole device.
+- **Language** sets the language of EnhancedGV's own menus and labels. Store content
+  follows your Steam client's language, and **Troubleshooting → Show diagnostics** shows
+  which one was detected.
 - **Troubleshooting → Clear cached store data** forces a fresh fetch if anything
   looks stale.
 
@@ -162,8 +258,8 @@ the panel. Press it, confirm in Decky's own dialog, and the plugin reloads; Stea
 needs no restart. Your settings and saved IGDB credentials are kept.
 
 - **Beta channel** also offers test builds of the next release. Betas are
-  GitHub pre-releases tagged `vX.Y.Z-beta.N` (a new number per cut), excluded
-  from the stable update check, and retired when the `vX.Y.Z` release ships.
+  GitHub pre-releases tagged `vX.Y.Z-beta.N`, where N goes up with each one. The
+  stable update check skips them, and they're retired when the `vX.Y.Z` release ships.
 - **Install another version** lists every release from 0.20.0 on, stable and
   beta, so you can switch channels or go back to an earlier build.
 - **Only this repository's releases are installed.** The plugin downloads the
@@ -195,12 +291,11 @@ viewing the game:
   a game Steam doesn't sell), and press **Save match**. Your choice is sticky and
   never gets overwritten automatically.
 - **Leave unmatched** removes the match and keeps the game unmatched. Use it to
-  hide the store panel for a game you don't want it on.
+  hide the store panel for one game.
 - **Detect again** discards the current match and runs the title search again.
 
 This works for regular Steam games too — you'll rarely need it, but you can point
 any game at a different store page the same way.
-
 
 ### Metadata and artwork for emulated / non-Steam games
 
@@ -292,19 +387,19 @@ which part broke:
 
 | Row | ✖ means |
 | --- | --- |
-| Non-Steam sources enabled | The feature toggle above is off. |
-| Credentials present | One or both fields are empty — the row names which. Shows as **IGDB access** instead when this build's Hasheous app key is in use. |
+| Look up emulated games | That switch is off. |
+| Credentials saved | One or both fields are empty, and the row names which. Shows as **IGDB access** instead when this build's Hasheous app key is in use. |
 | Access token from Twitch | Twitch rejected the pair. Most often the Client Type wasn't **Confidential**, or the secret was regenerated after you saved it. |
-| This game maps to IGDB | Hasheous has no IGDB link for *this* title. Not fatal: the credentials are then tested against a known game, so the rows below still tell you if they work. |
-| IGDB game fetched | `401`/`403` = token or client id rejected (with the app key: Hasheous rejected it). `429` = over the rate limit. |
+| This game is linked to IGDB | Hasheous has no IGDB link for *this* title. Not fatal: the credentials are then tested against a known game, so the rows below still tell you if they work. |
+| IGDB game fetched | `401`/`403` = access token or Client ID rejected (with the app key: Hasheous rejected it). `429` = over the rate limit. |
 | Screenshots listed | Credentials work, but IGDB has no screenshots for that title. |
-| Image address resolved | Screenshots exist but carried no image id — worth reporting. |
+| Image address resolved | Screenshots exist but carried no image ID. Worth reporting. |
 
 *Scope and limits:*
 
 - **Steam games are untouched.** This only affects games matched to a non-Steam
   source; a game that genuinely exists on Steam always uses the Steam store page.
-- **No trailers.** IGDB supplies YouTube ids rather than playable video URLs, so the
+- **No trailers.** IGDB supplies YouTube IDs rather than playable video URLs, so the
   video gallery stays Steam-only.
 - **Update history for Switch games only.** It comes from perfectly-nintendo.com's
   "all the updates" article for the game: the changes from its three newest
@@ -332,12 +427,14 @@ which part broke:
 
 ## Notes & limits
 
-- **Plays nicely with other plugins.** EnhancedGV never patches Steam's render
-  function or mutates its render output, so it doesn't corrupt the state of other
-  library plugins (TabMaster, PlayTime, etc.). It only reads the page and injects
-  from its own Decky-owned tree. If another plugin makes Steam rebuild the game
-  page (Quick User Switcher 1.0.0 does on every refresh), the store panel goes
-  straight back into the rebuilt page instead of blinking out.
+- **Plays nicely with other plugins.** On the game page, EnhancedGV never patches Steam's
+  render function or mutates its render output, so it doesn't corrupt the state of
+  other library plugins (TabMaster, PlayTime, etc.). It only reads the page and
+  injects from its own Decky-owned tree. The one exception is the home screen
+  suggestion, which puts one more game in the list Steam's home row draws (see
+  `src/homeCard.tsx`). Turned off, it touches nothing. If another plugin makes Steam
+  rebuild the game page (Quick User Switcher 1.0.0 does on every refresh), the store
+  panel goes straight back into the rebuilt page instead of blinking out.
 - **Steam client fragility (test on-device).** The injection depends on Steam's
   closed-source UI tree, which changes between client updates. The panel anchors
   on the visible `AppDetailsContainer` and reads the game's `AppOverview` from its
@@ -350,17 +447,22 @@ which part broke:
   decoded in the embedded browser, its poster frame is shown. Screenshots are
   always reliable.
 - **Non-Steam games** are matched to a Steam store page by title automatically,
-  and you can correct or clear the match from the QAM (see **Setup & tips**).
+  and you can correct or clear the match from Quick Access (see
+  [Matching non-Steam games](#matching-non-steam-games)).
   Games with no Steam counterpart stay cleanly unmatched.
 - **Reviews and Deck compatibility** reflect the *Steam* version of a matched
   non-Steam game.
-- **Rate limits.** The store endpoints are unofficial and throttle roughly
-  ~200 req / 5 min per IP; the disk cache + de-dup keep normal use far below that.
+- **Rate limits.** The store endpoints are unofficial and throttle at roughly
+  200 requests per 5 minutes per IP. Caching and de-duplication keep normal use far below
+  that.
 - **Privacy.** Requests go directly from your device to Steam's public store
-  APIs for the game you're viewing, and update checks go to GitHub. Only if you
-  turn on non-Steam lookups does a game's name go to hasheous.org (and to IGDB,
-  if you add your own credentials, and to perfectly-nintendo.com for a Switch
-  game's update history). No account is needed, and matches are stored locally.
+  APIs for the game you're viewing, and update checks go to GitHub. What you own and
+  play is only read on the device. Looking for games you don't own asks Steam's store
+  about one game at a time: the one on the page, or one you play. The games you own are
+  taken out afterwards, on the device. Only if you turn on **Look up emulated games** does
+  a game's name go to hasheous.org (and to IGDB, if you add your own credentials, and to
+  perfectly-nintendo.com for a Switch game's update history). No account is needed, and
+  matches are stored locally.
 
 ## Troubleshooting — the panel doesn't appear
 
@@ -387,9 +489,8 @@ full readout:
   succeeded.
 
 Further down the same readout are **appid**, **Panel state** (rendered, loading or
-hidden), **Sanitizer** and more; the first failing row pinpoints the hop that
-broke. Key
-events are also mirrored to the Decky console log as `[EnhancedGV]` lines.
+hidden), **Sanitizer** and more. The first failing row shows which step broke. Key events
+are also mirrored to the Decky console log as `[EnhancedGV]` lines.
 
 ## Project layout
 
@@ -405,17 +506,24 @@ EnhancedGV/
 ├── screenshots/             # README / store images
 └── src/
     ├── index.tsx            # definePlugin: registers the route patch + QAM panel
+    ├── refreshPanel.ts      # after an update, swaps the open panel for the new version's
     ├── patchLibraryApp.tsx  # app-page injection (Decky-owned portal, no render-fn patching)
     ├── navBridge.ts         # re-provides Steam's gamepad-focus context to the panel
     ├── earlyNav.ts          # replays a D-pad press made before the panel landed
+    ├── sections.ts          # the game page's sections and their order
+    ├── library.ts           # reads the library (tags, play time, covers) from the Steam client
+    ├── similarCore.ts       # which games are alike, and which to suggest (plain functions)
+    ├── homePick.ts          # the home screen's suggestion, and when it changes
+    ├── homeCard.tsx         # puts it in Steam's home row (the one render change)
     ├── api.ts               # callable() bindings to main.py
     ├── identity.ts          # reads game identity (Steam vs non-Steam shortcut)
+    ├── steamUser.ts         # which Steam account is signed in
     ├── matches.ts           # non-Steam match-change pub/sub
     ├── lang.ts              # Steam-language detection
     ├── dashPlayer.ts        # MSE DASH player for manifest-only trailers
     ├── diag.ts / focus.ts   # diagnostics + gamepad-focus helpers
     ├── types.ts             # shared TS types
-    ├── hooks/               # useAppData, useResolvedGame
+    ├── hooks/               # useAppData, useResolvedGame, useSimilar
     └── components/          # StorePanel, MediaGallery, section components, QAM settings, modals
 ```
 

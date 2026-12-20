@@ -219,6 +219,7 @@ export interface SectionToggles {
   reviews: boolean;
   news: boolean;
   deck: boolean;
+  similar: boolean;
 }
 
 // Which collapsible sections start expanded on the game page (media is the
@@ -229,11 +230,50 @@ export interface ExpandedToggles {
   deck: boolean;
   reviews: boolean;
   news: boolean;
+  similar: boolean;
+}
+
+/** A game from Steam's store, as "Show games you don't own" needs it. */
+export interface StoreGame {
+  id: number;
+  name: string;
+  tags: number[]; // strongest first
+  reviewPct: number; // positive reviews, 0 = too few to say
+  reviews: number; // how many there are
+  // Pictures, "" when it has none: the portrait cover, the wide one, the backdrop.
+  cover: string;
+  header: string;
+  hero: string;
+}
+
+/** What the home screen has suggested to one Steam user. */
+export interface HomePickState {
+  id?: number; // the suggestion
+  at?: number; // when it was made
+  start?: number; // when the Steam client it was made in started
+  since?: number; // for a game that has been waiting: when it was added
+  from?: number; // for one from the store: the played game it is like
+  turn?: number; // how many have been made, which decides the kind
+  shown?: number[]; // what has been suggested, oldest first
+  hidden?: number[]; // "Don't suggest this game"
 }
 
 export interface PluginSettings {
   sections: SectionToggles;
   expanded?: ExpandedToggles;
+  // The order sections show in; read through sectionOrder() (sections.ts).
+  sectionOrder?: (keyof SectionToggles)[];
+  // Suggest a never-played game first on the home screen. On by default, but that
+  // default is the backend's: absent here means the settings aren't known yet, so off.
+  // The one feature that changes what Steam itself draws (see homeCard.tsx).
+  homePick?: boolean;
+  // Count Steam Family games as the user's library, for Similar games and the suggestion.
+  familyGames?: boolean;
+  // Similar games and the suggestion also use games the user doesn't own.
+  storeGames?: boolean;
+  // The least likeness and share of positive reviews a suggestion needs, in percent.
+  minMatch?: number;
+  minReviews?: number;
   language: string;
   country: string;
   // UI language ("auto" | "en" | "pt-BR"): the plugin's OWN interface text —
@@ -262,4 +302,5 @@ export const DEFAULT_EXPANDED: ExpandedToggles = {
   deck: false,
   reviews: false,
   news: false,
+  similar: true,
 };

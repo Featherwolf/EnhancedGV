@@ -1,7 +1,7 @@
 {
   "name": "EnhancedGV",
   "author": "Featherwolf",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "flags": [],
   "api_version": 1,
   "publish": {
@@ -9,9 +9,10 @@
       "library",
       "store",
       "media",
-      "reviews"
+      "reviews",
+      "discovery"
     ],
-    "description": "Enhanced Game View \u2014 brings the Steam store page onto your library game-detail page: trailers, screenshots, description, features, reviews, Steam Deck compatibility and update history, below the Play button.",
+    "description": "Find your next game in the library you already own. The home screen suggests a game you've never played. Each game's library page shows similar games you own, plus trailers, screenshots, the description and reviews from the Steam store.",
     "image": "https://raw.githubusercontent.com/Featherwolf/EnhancedGV/main/screenshots/01-game-detail-summary.jpg"
   }
 }

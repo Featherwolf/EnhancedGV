@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { getAll, getAllFromProvider, getAppDetails, getSettings } from "../api";
+import { steamUser } from "../steamUser";
 import { DEFAULT_EXPANDED } from "../types";
 import type { AppData, AppDetails, DataRef, PluginSettings } from "../types";
 import { refKey, refIsValid } from "../providers";
 import { resolveLanguage, resolveCountry } from "../lang";
+import { withTimeout } from "../timeout";
 
 // Module-level caches survive the re-splicing of the panel into the app tree,
 // so navigating back to a game (or a re-render of renderFunc) never refetches.
@@ -35,38 +37,12 @@ const FAILURE_TTL_MS = 60_000;
 const DATA_MAX_AGE_MS = 30 * 60_000;
 const fetchedAt = new WeakMap<AppData, number>();
 
-// A Decky callable against a dead/stale Python backend can hang FOREVER (neither
-// resolve nor reject) — observed on-device as the panel stuck on "loading" with no
-// error. Racing a timeout turns that silence into a visible, actionable message.
-// Cold get_all can take ~30s, but the backend itself caps it at 40s (wait_for).
-// A dead/unstarted backend never answers, so a shorter frontend cap turns
-// "placeholder forever" into a visible error fast. get_settings (trivial, reads
-// a local file) uses a much shorter cap — if IT times out the backend is dead.
-// Just above the backend's own 40 s cap on get_all, so this fires only when
-// the backend really isn't answering. At 25 s it fired on a merely slow
-// network too, threw away sections that had already arrived, and blamed a
-// dead backend.
-const CALL_TIMEOUT_MS = 45_000;
+// get_settings only reads a local file, so it gets far less time than the others
+// (see timeout.ts): without an answer by now, the backend is dead or still starting.
 const SETTINGS_TIMEOUT_MS = 6_000;
 // The first-paint call is a single HTTP request behind a disk cache; if it has
 // not answered well before get_all would, there is nothing to gain from it.
 const CORE_TIMEOUT_MS = 20_000;
-export function withTimeout<T>(p: Promise<T>, what: string, ms = CALL_TIMEOUT_MS): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  return Promise.race([
-    p.finally(() => clearTimeout(timer)),
-    new Promise<T>((_, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(
-            new Error(`${what} timed out after ${ms / 1000}s — plugin backend not responding (Decky may have failed to start it; try a full Steam restart or reinstall)`)
-          ),
-        ms
-      );
-    }),
-  ]);
-}
-
 let settingsCache: PluginSettings | null = null;
 let settingsPromise: Promise<PluginSettings> | null = null;
 // Bumped by primeSettings; a slow in-flight get_settings only writes the cache
@@ -99,6 +75,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
     reviews: true,
     news: true,
     deck: true,
+    similar: true,
   },
   // "auto" = follow the Steam client language/region (resolved at fetch time via
   // resolveLanguage/resolveCountry). An explicit language name is an override.
@@ -114,6 +91,40 @@ function mergeSettings(s: Partial<PluginSettings> | null | undefined): PluginSet
     sections: { ...DEFAULT_SETTINGS.sections, ...(s?.sections ?? {}) },
     expanded: { ...DEFAULT_EXPANDED, ...(s?.expanded ?? {}) },
   };
+}
+
+// When a settings read last failed. Until one succeeds nobody is told anything: the
+// defaults would turn off what this user has on, and stay that way all session.
+let settingsFailedAt = 0;
+const SETTINGS_RETRY_MS = 30_000;
+
+// The account the settings were last loaded for.
+let settingsUser: string | null = null;
+/** Someone else signed in to Steam: load their settings and tell everyone. Cheap to call often. */
+export function followSteamUser(): void {
+  const user = steamUser();
+  if (user === settingsUser) {
+    if (settingsFailedAt && Date.now() - settingsFailedAt > SETTINGS_RETRY_MS) void loadSettings();
+    return;
+  }
+  const first = settingsUser === null;
+  settingsUser = user;
+  if (first) return;
+  settingsGen++;
+  settingsCache = null;
+  settingsPromise = null;
+  void loadSettings().then((s) => {
+    if (s === settingsCache) settingsListeners.forEach((l) => l(s));
+  });
+}
+
+/** Run `fn` with the saved settings, then again after every change. */
+export function followSettings(fn: (s: PluginSettings) => void): () => void {
+  settingsListeners.add(fn);
+  void loadSettings().then((s) => {
+    if (s === settingsCache && settingsListeners.has(fn)) fn(s);
+  });
+  return () => settingsListeners.delete(fn);
 }
 
 /** Seed the shared settings cache and notify open panels. Called after a save. */
@@ -158,11 +169,17 @@ async function loadSettings(): Promise<PluginSettings> {
         // Only adopt the disk read if the user hasn't changed settings while it
         // was in flight (primeSettings bumps settingsGen).
         if (gen === settingsGen && !settingsCache) settingsCache = merged;
+        if (settingsFailedAt && settingsCache) {
+          settingsFailedAt = 0;
+          const now = settingsCache;
+          settingsListeners.forEach((l) => l(now)); // they missed the first read
+        }
         return settingsCache ?? merged;
       })
       .catch(() => {
         // Don't pin defaults for the whole session: let a later call retry.
         settingsPromise = null;
+        settingsFailedAt = Date.now();
         // If the user changed settings while this read was in flight, honor the
         // primed value instead of reverting the panel to defaults on error.
         return settingsCache ?? DEFAULT_SETTINGS;

@@ -21,6 +21,7 @@ import asyncio
 import functools
 import hashlib
 import io
+import signal
 import zipfile
 import unicodedata
 import urllib.parse
@@ -38,9 +39,13 @@ SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings.json")
 # Per-game store-appid matches (device-local). Lives in SETTINGS_DIR (NOT the
 # cache dir) so it survives updates and is never wiped by _purge_stale_cache.
 MATCHES_FILE = os.path.join(SETTINGS_DIR, "matches.json")
+# What each Steam user has been suggested on the home screen, and turned down.
+# The frontend's own storage won't do: Steam goes back to an old copy of it when it
+# restarts, so every start began with the same suggestion.
+HOME_PICKS_FILE = os.path.join(SETTINGS_DIR, "home_picks.json")
 # IGDB app access token cache (derived state, not a preference).
 IGDB_TOKEN_FILE = os.path.join(SETTINGS_DIR, "igdb_token.json")
-# All three live in SETTINGS_DIR (~/homebrew/settings/<plugin folder>) and NOT
+# All of these live in SETTINGS_DIR (~/homebrew/settings/<plugin folder>) and NOT
 # in CACHE_DIR, and that is what makes a saved IGDB credential survive an
 # update, a reinstall and an uninstall: Decky's uninstall path deletes only
 # ~/homebrew/plugins/<folder> and edits four of its own bookkeeping lists — it
@@ -70,7 +75,11 @@ TTL = {"appdetails": 86400, "deck": 86400, "reviews": 3600, "reviews_sum": 3600,
        # A Switch game's update history from perfectly-nintendo.com. Updates
        # are rare events, so this is cached like deck/appdetails rather than
        # refetched often.
-       "switch_news": 86400}
+       "switch_news": 86400,
+       # A store page's tags, for Similar games on a non-Steam match.
+       "tags": 604800,
+       # What the store lists as similar to a game ("Show games you don't own").
+       "store_similar": 604800}
 # Negative results (fetch failed / success=false) are cached only briefly so a
 # transient network/SSL failure doesn't linger after it's resolved.
 NEGATIVE_TTL = 120
@@ -97,7 +106,8 @@ DECK_LABELS = {0: "Unknown", 1: "Unsupported", 2: "Playable", 3: "Verified"}
 
 # Steam's own answer that an app has no store data (delisted, region-locked, a
 # tool). The one appdetails failure that a retry won't fix; see get_all.
-NO_STORE_PAGE = "no store data (success=false)"
+NO_STORE_PAGE = ("Steam shows no store page for this game. "
+                 "It may be delisted or not sold in your country.")
 
 # Deck report notes in plain words, keyed by the token Steam sends (minus the
 # leading "#" it added, which is why the old table never matched anything).
@@ -213,9 +223,13 @@ HASHEOUS_MAX_COMPANIES = 4
 # --------------------------------------------------------------------------- #
 # The Decky-bundled Python on SteamOS often lacks a usable CA bundle, so HTTPS
 # verification fails ("CERTIFICATE_VERIFY_FAILED: unable to get local issuer").
-# Build a context from a system CA bundle if we can find one; otherwise fall back
-# to an UNVERIFIED context. This is acceptable here: every request is a GET to a
-# public, read-only Steam store/news endpoint — no credentials or private data.
+# Build a context from a system CA bundle if we can find one, else Python's
+# default. Every request verifies certificates, with no unverified fallback: an
+# attacker who can make the certificate check fail is exactly the attacker who
+# then gets to choose the HTML the sanitizer sees, the URLs the panel opens, the
+# release JSON the updater trusts and where credentials go. A device with no
+# usable CA bundle gets certificate errors, not unverified content.
+# scripts/check_tls_verified.py holds this.
 _CA_CANDIDATES = [
     "/etc/ssl/certs/ca-certificates.crt",   # SteamOS / Debian / Arch
     "/etc/pki/tls/certs/ca-bundle.crt",     # Fedora / RHEL
@@ -233,18 +247,12 @@ def _build_ssl_context() -> ssl.SSLContext:
     try:
         return ssl.create_default_context()
     except Exception:
-        # Last resort so public, unauthenticated content still loads. Callers
-        # that send credentials must consult _ssl_verifies() and refuse.
-        return ssl._create_unverified_context()
+        # Fail closed: a context that verifies but trusts no CA, so every HTTPS
+        # request fails its certificate check instead of loading unverified.
+        return ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
 _SSL_CTX = _build_ssl_context()
-# Kept ONLY for the trailer byte-probe diagnostic, which reads public CDN bytes
-# and carries nothing. Every content path verifies: an attacker who can make the
-# certificate check fail is exactly the attacker who then gets to choose the
-# HTML the sanitizer sees, the URLs the panel opens and the release JSON the
-# updater trusts. An automatic downgrade handed all of that away for free.
-_SSL_UNVERIFIED = ssl._create_unverified_context()
 
 # Ceiling on any JSON body we will buffer. The store and provider payloads are
 # tens of KB; anything near this is a hostile or broken upstream.
@@ -268,7 +276,7 @@ HASHEOUS_IGDB_MAX_SEARCHES = 3
 # the wrong thing by a previous build does not have to hunt down every game and
 # press Re-detect by hand. MANUAL and CLEARED records are never touched — those
 # are decisions, not guesses.
-MATCH_GENERATION = 3   # 3: an IGDB edition match leads to its game
+MATCH_GENERATION = 4   # 4: a game IGDB's search leaves out is found through its add-ons
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -291,9 +299,10 @@ _IGDB_OPENER = urllib.request.build_opener(
 def _ssl_verifies(ctx: ssl.SSLContext = None) -> bool:
     """Whether a context actually validates certificates.
 
-    _build_ssl_context can degrade to an unverified context, and both variants
-    are the same CLASS — so `type(ctx).__name__` (what the startup log used to
-    print) cannot tell them apart. verify_mode/check_hostname can.
+    _build_ssl_context never builds an unverified context any more; credential
+    and update paths still check, so a future one cannot quietly reach them.
+    `type(ctx).__name__` (what the startup log used to print) cannot tell the
+    two apart; verify_mode/check_hostname can.
     """
     ctx = _SSL_CTX if ctx is None else ctx
     try:
@@ -315,8 +324,8 @@ def _http_get_json(url: str, headers: dict = None) -> dict:
     if not raw.strip():
         # What throttling usually looks like: a 200 with nothing in it. Not a
         # moved endpoint, so don't let the message below say so.
-        raise ValueError(f"{urllib.parse.urlsplit(url).netloc} sent an empty reply "
-                         f"(often rate limiting)")
+        raise ValueError(f"{urllib.parse.urlsplit(url).netloc} sent an empty reply, "
+                         f"often a sign of too many requests")
     try:
         return json.loads(raw)
     except ValueError:
@@ -515,6 +524,80 @@ def _feature_non_steam() -> bool:
 
 SECRET_KEY = "igdbClientSecret"   # never returned by get_settings
 
+# The settings that belong to a person rather than the device: one Deck often has
+# several Steam users. set_settings keeps these under "users", by account.
+USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames", "storeGames",
+                 "minMatch", "minReviews")
+
+
+def _user_key(user) -> str:
+    """A SteamID64 as a settings key, or "" for anything else."""
+    u = str(user or "")
+    return u if u.isascii() and u.isdigit() and len(u) <= 20 and int(u) else ""
+
+
+STORE_SIMILAR_MAX = 50   # games asked about per page, in one request
+STORE_ASSETS = "https://shared.fastly.steamstatic.com/store_item_assets/"
+
+
+def _normalize_store_similar(raw) -> dict:
+    """Games out now, from a GetItems reply, in the order they were asked for."""
+    items = []
+    for it in ((raw or {}).get("response") or {}).get("store_items") or []:
+        if not isinstance(it, dict) or it.get("success") != 1 or not it.get("visible"):
+            continue
+        name, tags = str(it.get("name") or "").strip(), it.get("tagids")
+        if it.get("type", 0) != 0 or not it.get("appid") or not name or not tags \
+                or (it.get("release") or {}).get("is_coming_soon"):
+            continue
+        assets = it.get("assets") or {}
+
+        def art(*names):
+            """The first of these pictures the game has, on Steam's CDN, or ""."""
+            path, file = assets.get("asset_url_format"), next((assets[n] for n in names if assets.get(n)), "")
+            return _steam_media_url(STORE_ASSETS + str(path).replace("${FILENAME}", str(file))) if path and file else ""
+
+        score = (it.get("reviews") or {}).get("summary_filtered") or {}
+        count = int(score.get("review_count") or 0)
+        items.append({"id": int(it["appid"]), "name": name, "tags": [int(t) for t in tags[:20]],
+                      "cover": art("library_capsule_2x", "library_capsule"), "header": art("header_2x", "header"),
+                      "hero": art("library_hero"), "reviews": count,
+                      # Below ten Steam gives no score either: too few to say.
+                      "reviewPct": int(score.get("percent_positive") or 0) if count >= 10 else 0})
+    return {"ok": True, "items": items} if items else {"ok": False, "error": "nothing similar out yet"}
+
+
+def _home_pick_state(raw) -> dict:
+    """One user's suggestion state, holding nothing but whole numbers: the game
+    (`id`), when it came up (`at`) and in which run of Steam (`start`), when it was
+    added if that is why it was suggested (`since`), the played game a store one is
+    like (`from`), how many there have been (`turn`), then the games already `shown`, oldest first, and those `hidden` for
+    good."""
+    raw = raw if isinstance(raw, dict) else {}
+
+    def whole(v) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 53
+
+    out = {k: raw[k] for k in ("id", "at", "start", "since", "from", "turn") if whole(raw.get(k))}
+    for k in ("shown", "hidden"):
+        ids = raw.get(k)
+        out[k] = [x for x in ids if whole(x)][-20000:] if isinstance(ids, list) else []
+    return out
+
+
+def _read_home_picks() -> dict:
+    try:
+        with open(HOME_PICKS_FILE, "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _users_of(saved) -> dict:
+    users = saved.get("users") if isinstance(saved, dict) else None
+    return {k: v for k, v in users.items() if isinstance(v, dict)} if isinstance(users, dict) else {}
+
 
 def _igdb_creds():
     """(client_id, client_secret) for IGDB, or ("", "") when not configured.
@@ -561,8 +644,8 @@ def _igdb_token_sync(client_id: str, client_secret: str) -> str:
 
     if not _ssl_verifies():
         raise RuntimeError(
-            "refusing to send IGDB credentials: TLS certificate verification is "
-            "unavailable on this device (no usable CA bundle)")
+            "IGDB credentials weren't sent: this device can't verify security "
+            "certificates (no usable CA bundle)")
 
     body = urllib.parse.urlencode({
         "client_id": client_id,
@@ -641,8 +724,8 @@ def _igdb_post_sync(endpoint: str, body: str, client_id: str, token: str):
     with an array). Apicalypse bodies are plain text, not JSON."""
     if not _ssl_verifies():
         raise RuntimeError(
-            "refusing to send IGDB credentials: TLS certificate verification is "
-            "unavailable on this device (no usable CA bundle)")
+            "IGDB credentials weren't sent: this device can't verify security "
+            "certificates (no usable CA bundle)")
 
     req = urllib.request.Request(
         f"{IGDB_API}/{endpoint}", data=body.encode("utf-8"), method="POST",
@@ -675,8 +758,8 @@ def _hasheous_proxy_get_sync(endpoint: str, params: dict, key: str):
     header to wherever Location points."""
     if not _ssl_verifies():
         raise RuntimeError(
-            "refusing to send the Hasheous app key: TLS certificate verification "
-            "is unavailable on this device (no usable CA bundle)")
+            "the Hasheous app key wasn't sent: this device can't verify security "
+            "certificates (no usable CA bundle)")
     url = f"{HASHEOUS_PROXY_IGDB}/{endpoint}?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={
         "User-Agent": USER_AGENT, "Accept": "application/json",
@@ -771,7 +854,7 @@ def _rec_to_result(rec: dict) -> dict:
             # record, so re-enabling restores it instantly.
             return {"ok": True, "store_appid": None, "matched": False,
                     "name": "", "year": "", "source": rec.get("source", "auto"),
-                    "reason": "non-Steam sources disabled"}
+                    "reason": "\"Look up emulated games\" is off"}
         return {"ok": True, "store_appid": None, "provider": prov,
                 "provider_id": rec.get("provider_id"), "platform": rec.get("platform", ""),
                 "name": rec.get("name", ""), "year": rec.get("year", ""),
@@ -1167,9 +1250,10 @@ _GITHUB_HOSTS = frozenset((
 def _plain_url(u) -> str:
     """u, stripped, or "" if it holds a backslash, whitespace or a control
     character. urlsplit reads "\\" as an ordinary character (part of the
-    userinfo or host), while browsers, CEF included, read it as "/". So
-    https://evil.example\\@github.com/ passes a host check here and loads
-    evil.example there. A real URL never needs any of these unencoded."""
+    userinfo or host), while browsers, CEF included, read it as "/". So a URL
+    that puts another host, then a backslash, before "@github.com/" passes a
+    host check here and loads that other host there. A real URL never needs any
+    of these unencoded."""
     s = str(u or "").strip()
     if "\\" in s or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in s):
         return ""
@@ -1399,7 +1483,7 @@ def _prepare_release_sync(tag: str) -> dict:
     _clear_staged_releases()
     asset = _release_asset(_http_get_json(f"{RELEASES_API}/tags/{tag}"), tag)
     if asset is None:
-        return {"ok": False, "error": f"{tag} has no installable EnhancedGV.zip"}
+        return {"ok": False, "error": f"{tag} has no installable EnhancedGV.zip."}
     url, digest = asset
     data = _download_release(url)
     if hashlib.sha256(data).hexdigest() != digest:
@@ -2564,8 +2648,30 @@ def _parse_pn_article(raw_html: str):
 # --------------------------------------------------------------------------- #
 # Plugin
 # --------------------------------------------------------------------------- #
+def _quit_when_told() -> None:
+    """Once Decky says stop, be gone within a second, even if this process is stuck.
+
+    Decky stops a plugin with SIGTERM and closes its socket to it. When the closed
+    socket is noticed first, Decky's read loop in this process spins without ever
+    yielding, so the event loop never gets to the signal. Decky then kills the process
+    after 5 seconds. During an update, Decky can be waiting on that same socket, and
+    from then on it spins too: every plugin is dead until Decky is restarted.
+
+    Decky's own clean shutdown still gets the signal, and normally ends the process in
+    a tenth of a second. This handler runs even in that loop, and only sets an alarm,
+    whose default action ends the process. Decky tries the socket again after 2 seconds,
+    so one second is in time. Settings are written to a temporary file and then moved
+    into place, so none can be cut short. scripts/check_quits_when_told.py tests this.
+    """
+    try:
+        signal.signal(signal.SIGTERM, lambda *_: signal.alarm(1))
+    except (AttributeError, ValueError):
+        pass  # no alarms on Windows, and only the main thread may set handlers
+
+
 class Plugin:
     async def _main(self):
+        _quit_when_told()
         self.loop = asyncio.get_event_loop()
         self._inflight = {}
         os.makedirs(CACHE_DIR, exist_ok=True)
@@ -2686,8 +2792,8 @@ class Plugin:
             # throttling; anything that is not a non-empty object lands here.
             if not isinstance(raw, dict) or not raw:
                 return {"ok": False,
-                        "error": "Steam sent an empty or unreadable reply "
-                                 "(often rate limiting); try again shortly"}
+                        "error": "Steam sent an empty or unreadable reply, often a sign "
+                                 "of too many requests. Try again in a minute."}
             env = _appdetails_envelope(raw, appid)
             if not isinstance(env, dict):
                 # Logged because nothing on screen shows what Steam actually sent.
@@ -2696,14 +2802,14 @@ class Plugin:
                 decky.logger.warning(
                     f"appdetails {appid}: no entry matched; reply keyed "
                     f"{[str(k)[:16] for k in list(raw)[:3]]}")
-                return {"ok": False, "error": "store returned no entry for this app"}
+                return {"ok": False, "error": "Steam sent no entry for this game"}
             # isinstance, not a key check: an envelope can carry success:true with
             # data null or [], and _normalize_appdetails raises on either. Only
             # say success=false when Steam actually did.
             if not env.get("success"):
                 return {"ok": False, "error": NO_STORE_PAGE}
             if not isinstance(env.get("data"), dict):
-                return {"ok": False, "error": "no store data"}
+                return {"ok": False, "error": "Steam sent no data for this game"}
             out = _normalize_appdetails(env["data"])
             out["ok"] = True
             return out
@@ -2938,6 +3044,71 @@ class Plugin:
 
         return await self._fetch("deck", str(appid), url, norm)
 
+    async def get_store_tags(self, appid: int):
+        """A Steam page's store tags, strongest first. Only asked for a non-Steam
+        game matched to a Steam page the user doesn't own: for library games the
+        Steam client already holds them, and nothing is requested."""
+        try:
+            appid = int(appid)
+        except Exception:
+            return {"ok": False, "error": "invalid appid"}
+        url = ("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" +
+               urllib.parse.urlencode({"input_json": json.dumps({
+                   "ids": [{"appid": appid}],
+                   "context": {"language": "english", "country_code": "US"},
+                   "data_request": {"include_tag_count": 20},
+               })}))
+
+        def norm(raw):
+            items = ((raw or {}).get("response") or {}).get("store_items") or []
+            tags = items[0].get("tagids") if items else None
+            if not tags:
+                return {"ok": False, "error": "no store tags"}
+            return {"ok": True, "tags": [int(t) for t in tags[:20]]}
+
+        return await self._fetch("tags", str(appid), url, norm)
+
+    async def get_store_similar(self, appid: int, lang: str = "english", cc: str = "us"):
+        """The games Steam's store lists as similar to `appid`, with the name, tags
+        and cover the panel needs. Only asked for with "Show games you don't own"
+        on. The list is a web page with bare ids; what they are comes from the
+        same item service as get_store_tags, in one request for all of them."""
+        try:
+            appid = int(appid)
+        except Exception:
+            return {"ok": False, "error": "invalid appid"}
+        key = f"{appid}_{lang}_{cc}"
+        cached, fresh = _read_cache_entry("store_similar", key)
+        if cached is not None and fresh:
+            return cached
+        try:
+            page = await asyncio.get_running_loop().run_in_executor(
+                None, _http_get_text,
+                f"https://store.steampowered.com/recommended/morelike/app/{appid}/",
+                ("store.steampowered.com",))
+        except Exception as exc:
+            decky.logger.error(f"store_similar fetch failed for {appid}: {exc}")
+            if cached is not None:
+                return cached
+            res = {"ok": False, "error": str(exc)}
+            _write_negative("store_similar", key, res)
+            return res
+        # A bundle has several ids in one attribute; those aren't games to show.
+        ids = [int(i) for i in dict.fromkeys(re.findall(r'data-ds-appid="(\d{1,10})"', page))]
+        ids = [i for i in ids if i != appid][:STORE_SIMILAR_MAX]
+        if not ids:
+            res = {"ok": False, "error": "the store lists nothing similar"}
+            _write_negative("store_similar", key, res)
+            return res
+        url = ("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" +
+               urllib.parse.urlencode({"input_json": json.dumps({
+                   "ids": [{"appid": i} for i in ids],
+                   "context": {"language": lang, "country_code": str(cc).upper()},
+                   "data_request": {"include_tag_count": 20, "include_assets": True,
+                                    "include_reviews": True, "include_release": True},
+               })}))
+        return await self._fetch("store_similar", key, url, _normalize_store_similar)
+
     # --- aggregate: the frontend calls THIS -------------------------------- #
     async def get_all(self, appid: int, lang: str = "english", cc: str = "us"):
         try:
@@ -2962,7 +3133,7 @@ class Plugin:
             )
         except asyncio.TimeoutError:
             decky.logger.error(f"get_all({appid}) timed out at the backend")
-            return {"ok": False, "error": "backend fetch timed out (40s)"}
+            return {"ok": False, "error": "loading it took longer than 40 seconds"}
 
         def _coerce(section):
             if isinstance(section, BaseException):
@@ -3027,7 +3198,7 @@ class Plugin:
             return {"ok": True, "appid": int(appid),
                     "name": d.get("name", ""), "year": _year_from(d.get("release_date", ""))}
         err = d.get("error") if isinstance(d, dict) else None
-        return {"ok": False, "appid": int(appid), "error": err or "no store data"}
+        return {"ok": False, "appid": int(appid), "error": err or "Steam sent no data for this game"}
 
     # --- Hasheous (non-Steam / emulated metadata) -------------------------- #
     async def _hasheous_search(self, title: str, platform: str = "") -> list:
@@ -3444,9 +3615,9 @@ class Plugin:
             delta = await self._igdb_delta(gid)
             if not delta:
                 appdetails = {"ok": False, "error": (
-                    "no IGDB data for that id"
+                    "IGDB has no data for this game"
                     if _igdb_configured() or _hasheous_app_key()
-                    else "IGDB credentials not set")}
+                    else "it needs an IGDB account, and none is saved")}
             else:
                 # On the full contract, never a bare delta: the delta only
                 # carries the fields IGDB happened to have, and a missing
@@ -3473,7 +3644,7 @@ class Plugin:
 
         def norm(raw):
             if not isinstance(raw, dict) or not raw.get("name"):
-                return {"ok": False, "error": "no hasheous data"}
+                return {"ok": False, "error": "Hasheous has no data for this game"}
             return _normalize_hasheous(raw)
 
         appdetails = await self._fetch("hasheous", str(gid), url, norm)
@@ -3510,7 +3681,7 @@ class Plugin:
         def step(name, ok, detail=""):
             steps.append({"name": name, "ok": bool(ok), "detail": str(detail)[:200]})
 
-        step("Non-Steam sources enabled", _feature_non_steam(),
+        step("Look up emulated games", _feature_non_steam(),
              "on" if _feature_non_steam() else "turn it on above")
         creds = bool(client_id and client_secret)
         app_key = _hasheous_app_key()
@@ -3521,13 +3692,13 @@ class Plugin:
             step("IGDB access", True, "through EnhancedGV's Hasheous app"
                  + (", your IGDB account as fallback" if creds else ", no setup needed"))
         elif creds:
-            step("Credentials present", True, "client id + secret saved")
+            step("Credentials saved", True, "Client ID and Client Secret saved")
         else:
-            step("Credentials present", False,
+            step("Credentials saved", False,
                  "missing " + (" and ".join(
                      ([] if client_id else ["Client ID"])
                      + ([] if client_secret else ["Client Secret"]))))
-            return {"ok": False, "steps": steps, "error": "no IGDB credentials"}
+            return {"ok": False, "steps": steps, "error": "No IGDB account is saved."}
 
         token = ""
         if creds:
@@ -3538,7 +3709,7 @@ class Plugin:
             except urllib.error.HTTPError as exc:
                 detail = f"HTTP {exc.code}"
                 if exc.code in (400, 401, 403):
-                    detail += " — Twitch rejected the client id/secret pair"
+                    detail += ": Twitch rejected the Client ID or Client Secret"
                 step(name, False, detail)
                 if own:
                     return {"ok": False, "steps": steps, "error": detail}
@@ -3567,32 +3738,32 @@ class Plugin:
                     "hasheous", str(rec["provider_id"]),
                     f"{HASHEOUS_BASE}/DataObjects/Game/{int(rec['provider_id'])}",
                     lambda r: _normalize_hasheous(r) if isinstance(r, dict) and r.get("name")
-                    else {"ok": False, "error": "no hasheous data"})
+                    else {"ok": False, "error": "Hasheous has no data for this game"})
                 igdb_id = int((raw or {}).get("igdb_id") or 0)
                 label = (raw or {}).get("name") or ""
             except Exception as exc:
                 step("Look up this game on Hasheous", False, str(exc))
         if igdb_id:
-            step("This game maps to IGDB", True, f"{label} -> IGDB {igdb_id}")
+            step("This game is linked to IGDB", True, f"{label}, IGDB ID {igdb_id}")
         else:
             igdb_id, label = 1103, "Super Metroid (fallback probe)"
-            step("This game maps to IGDB", False,
-                 "no IGDB mapping for this game; testing against a known title")
+            step("This game is linked to IGDB", False,
+                 "no link for this game, so a known one is tested")
 
         try:
             game = (await self._igdb_game(igdb_id, client_id, token) if own
                     else await self._hasheous_igdb_game(igdb_id, app_key))
             step("IGDB game fetched", isinstance(game, dict),
                  _igdb_pick(game, "name") if isinstance(game, dict)
-                 else "no game returned for that id")
+                 else "IGDB returned no game for that ID")
         except urllib.error.HTTPError as exc:
             detail = f"HTTP {exc.code}"
             if exc.code in (401, 403):
-                detail += (" — IGDB rejected the token or client id" if own
-                           else " — Hasheous rejected EnhancedGV's app key")
+                detail += (": IGDB rejected the access token or Client ID" if own
+                           else ": Hasheous rejected EnhancedGV's app key")
             elif exc.code == 429:
-                detail += (" — over the 4 requests/second limit" if own
-                           else " — Hasheous is rate limiting; try again shortly")
+                detail += (": more than 4 requests per second" if own
+                           else ": too many requests to Hasheous. Try again in a minute.")
             step("IGDB game fetched", False, detail)
             return {"ok": False, "steps": steps, "error": detail}
         except Exception as exc:
@@ -3605,7 +3776,7 @@ class Plugin:
         if shots:
             sample = _igdb_img(_igdb_pick(shots[0], "image_id"), IGDB_SIZE_THUMB)
             step("Image address resolved", bool(sample),
-                 sample or "no image_id on the expanded screenshot")
+                 sample or "the screenshot has no image ID")
         return {"ok": True, "steps": steps, "igdb_id": igdb_id,
                 "name": label, "sample_image": sample}
 
@@ -3694,9 +3865,12 @@ class Plugin:
                     continue
                 # IGDB's search already orders by relevance; pull an exact title
                 # forward, and a game ahead of its DLC, bundles and editions.
+                # With nothing but add-ons, one that names its game goes first:
+                # "Super Smash Bros. Ultimate" came back as only mods of it and
+                # a DLC bundle, and the bundle names no game to go on to.
                 best = sorted(games, key=lambda g: (
                     _norm_title(_igdb_pick(g, "name")) != nt, _igdb_is_addon(g),
-                    _igdb_parent_id(g) > 0))[0]
+                    (_igdb_parent_id(g) > 0) != _igdb_is_addon(g)))[0]
                 # An edition or an add-on stands for its game, whose listing has
                 # the screenshots and the description: "Super Smash Bros.
                 # Ultimate" on the Switch came back as only its Special Edition
@@ -3843,7 +4017,7 @@ class Plugin:
                                 del cur[str(game_appid)]
                                 _write_matches(cur)
                     return {"ok": True, "store_appid": None, "matched": False,
-                            "name": "", "year": "", "reason": "no store match for title"}
+                            "name": "", "year": "", "reason": "no store page found for this title"}
                 store_appid = int(best["appid"])
         else:
             store_appid = game_appid
@@ -3888,7 +4062,7 @@ class Plugin:
         provider, ref = _parse_ref(id_or_url)
         if provider is None:
             return {"ok": False,
-                    "error": "Enter a Steam app ID or URL, or igdb:<id> / hasheous:<id>."}
+                    "error": "Enter a Steam app ID or store link, or igdb:ID / hasheous:ID."}
 
         if provider == "steam":
             ny = await self._name_year(ref, lang, cc)
@@ -3899,21 +4073,21 @@ class Plugin:
                     "name": ny["name"], "year": ny["year"]}
 
         if not _feature_non_steam():
-            return {"ok": False, "error": "Turn on Non-Steam games first."}
+            return {"ok": False, "error": "Turn on \"Look up emulated games\" first."}
 
         if provider == "igdb":
             if not ref:                       # an igdb.com/games/<slug> link
                 found = await self._igdb_resolve(_igdb_slug(id_or_url))
                 if not found.get("ok"):
-                    return {"ok": False, "error": "No IGDB game for that link."}
+                    return {"ok": False, "error": "IGDB has no game for that link."}
                 return {"ok": True, "provider": "igdb", "appid": found["id"],
                         "name": found.get("name", ""), "year": found.get("year", ""),
                         "platform": found.get("platform", "")}
             if not (_igdb_configured() or _hasheous_app_key()):
-                return {"ok": False, "error": "IGDB credentials not set."}
+                return {"ok": False, "error": "This needs an IGDB account. Add yours under Non-Steam games."}
             name = (await self._igdb_delta(int(ref))).get("name")
             if not name:
-                return {"ok": False, "error": "No IGDB game with that id."}
+                return {"ok": False, "error": "IGDB has no game with that ID."}
             return {"ok": True, "provider": "igdb", "appid": int(ref),
                     "name": str(name), "year": ""}
 
@@ -3922,9 +4096,9 @@ class Plugin:
             "hasheous", str(int(ref)),
             f"{HASHEOUS_BASE}/DataObjects/Game/{int(ref)}",
             lambda r: _normalize_hasheous(r) if isinstance(r, dict) and r.get("name")
-            else {"ok": False, "error": "no hasheous data"})
+            else {"ok": False, "error": "Hasheous has no data for this game"})
         if not isinstance(raw, dict) or not raw.get("name"):
-            return {"ok": False, "error": "No Hasheous game with that id."}
+            return {"ok": False, "error": "Hasheous has no game with that ID."}
         return {"ok": True, "provider": "hasheous", "appid": int(ref),
                 "name": raw.get("name", ""), "year": raw.get("year", "")}
 
@@ -4009,11 +4183,14 @@ class Plugin:
         }
 
     # --- settings ---------------------------------------------------------- #
-    async def get_settings(self):
+    async def get_settings(self, user: str = ""):
+        """The settings as the Steam account `user` sees them: the device's, with
+        that account's own USER_SETTINGS on top. Without a user, the device's."""
         defaults = {
             "sections": {
                 "media": True, "about": True, "features": True,
                 "reviews": True, "news": True, "deck": True,
+                "similar": True,
             },
             # Which sections start expanded (must mirror the frontend
             # DEFAULT_EXPANDED). Previously omitted here, so a saved value was
@@ -4021,7 +4198,24 @@ class Plugin:
             "expanded": {
                 "about": True, "features": False, "deck": False,
                 "reviews": False, "news": False,
+                "similar": True,
             },
+            # The order sections show in; empty = the default order. The frontend
+            # checks it (sectionOrder in sections.ts).
+            "sectionOrder": [],
+            # Suggest a never-played game first on the home screen. On unless
+            # the user turns it off; the frontend has no default of its own, so
+            # it stays off while the settings can't be read.
+            "homePick": True,
+            # Count Steam Family games as the user's library. Opt-in.
+            "familyGames": False,
+            # Similar games and the suggestion also use games from the store. Opt-in: it asks the
+            # store for more, and not everyone wants to be shown things to buy.
+            "storeGames": False,
+            # What a game must at least have to be suggested, in percent: likeness
+            # to the game it is suggested for, and positive reviews.
+            "minMatch": 50,
+            "minReviews": 75,
             # "auto" -> the frontend resolves it to the Steam client language /
             # region at fetch time (resolveLanguage/resolveCountry in lang.ts).
             # An explicit language name here would be a manual override.
@@ -4054,14 +4248,17 @@ class Plugin:
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as fh:
                 saved = json.load(fh)
-            if isinstance(saved, dict):
+            own = _users_of(saved).get(_user_key(user), {})
+            for layer in (saved, {k: own[k] for k in USER_SETTINGS if k in own}):
+                if not isinstance(layer, dict):
+                    continue
                 defaults.update(
-                    {k: v for k, v in saved.items()
+                    {k: v for k, v in layer.items()
                      if k in defaults and k not in _sub}
                 )
                 for key in _sub:
-                    if isinstance(saved.get(key), dict):
-                        defaults[key].update(saved[key])
+                    if isinstance(layer.get(key), dict):
+                        defaults[key].update(layer[key])
         except Exception:
             pass
         # The client SECRET never leaves the backend. This method is a
@@ -4163,7 +4360,10 @@ class Plugin:
             decky.logger.error(f"clear_igdb_credentials failed: {exc}")
             return {"ok": False, "error": str(exc)}
 
-    async def set_settings(self, settings: dict):
+    async def set_settings(self, settings: dict, user: str = ""):
+        """Save `settings`. What belongs to a person (USER_SETTINGS) is kept under
+        the Steam account `user`; everyone else's, and the device's own copy that
+        new users start from, stay as they are."""
         try:
             # A cached access token belongs to one client id/secret pair. If
             # either changed, the cached token is either wrong or about to be,
@@ -4205,6 +4405,22 @@ class Plugin:
                 merged[SECRET_KEY] = kept_secret
             merged.pop("igdbClientSecretSet", None)  # a report, not a setting
             merged.pop("hasheousAppKey", None)       # likewise
+            merged.pop("users", None)                # only ever written below
+            try:
+                with open(SETTINGS_FILE, "r", encoding="utf-8") as fh:
+                    before = json.load(fh)
+            except Exception:
+                before = {}
+            users = _users_of(before)
+            key = _user_key(user)
+            if key:
+                # What wasn't sent stays as it was: a panel that saves before its
+                # settings have loaded mustn't turn a user's choice back around.
+                users[key] = {**users.get(key, {}),
+                              **{k: merged.pop(k) for k in USER_SETTINGS if k in merged}}
+                merged.update({k: before[k] for k in USER_SETTINGS if k in before})
+            if users:
+                merged["users"] = users
             tmp = SETTINGS_FILE + ".tmp"
             # 0600 from the moment of creation. open(tmp, "w") would have used
             # 0666 & ~umask = 0644, and os.replace carries that mode onto the
@@ -4217,6 +4433,29 @@ class Plugin:
             return {"ok": True}
         except Exception as exc:
             decky.logger.error(f"set_settings failed: {exc}")
+            return {"ok": False, "error": str(exc)}
+
+    # --- home screen suggestion --------------------------------------------- #
+    async def get_home_pick(self, user: str):
+        """What has been suggested to the Steam account `user` so far."""
+        return _home_pick_state(_read_home_picks().get(_user_key(user)))
+
+    async def set_home_pick(self, user: str, state: dict):
+        """Save that for `user`, leaving other accounts' alone. Nothing here waits,
+        so two saves can't interleave."""
+        key = _user_key(user)
+        if not key:
+            return {"ok": False, "error": "no Steam user"}
+        try:
+            os.makedirs(SETTINGS_DIR, exist_ok=True)
+            picks = {**_read_home_picks(), key: _home_pick_state(state)}
+            tmp = HOME_PICKS_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(picks, fh)
+            os.replace(tmp, HOME_PICKS_FILE)  # atomic
+            return {"ok": True}
+        except Exception as exc:
+            decky.logger.error(f"set_home_pick failed: {exc}")
             return {"ok": False, "error": str(exc)}
 
     # --- video connectivity self-test --------------------------------------- #
@@ -4234,7 +4473,7 @@ class Plugin:
             return {"ok": False, "error": "no trailers for this game"}
         sources = (movies[0].get("sources") or [])[:4]
         if not sources:
-            return {"ok": False, "error": "no source candidates"}
+            return {"ok": False, "error": "this trailer has no playable source"}
 
         def probe(url: str) -> dict:
             # Candidates come from appdetails, i.e. from the network. Without a
@@ -4247,18 +4486,9 @@ class Plugin:
             )
             t0 = time.time()
             try:
-                try:
-                    resp = urllib.request.urlopen(req, timeout=12, context=_SSL_CTX)
-                except urllib.error.URLError as exc:
-                    # Only a CERTIFICATE failure justifies dropping verification,
-                    # and only here because this probe reads public CDN bytes and
-                    # carries no credentials. A refused connection or DNS failure
-                    # must surface as itself, not be retried unverified.
-                    reason = getattr(exc, "reason", exc)
-                    if not (isinstance(reason, ssl.SSLError)
-                            or "CERTIFICATE_VERIFY_FAILED" in str(exc)):
-                        raise
-                    resp = urllib.request.urlopen(req, timeout=12, context=_SSL_UNVERIFIED)
+                # Verified like every other request: a certificate failure is
+                # reported as itself, which is what this probe is for.
+                resp = urllib.request.urlopen(req, timeout=12, context=_SSL_CTX)
                 with resp:
                     data = resp.read(65536)
                     return {
@@ -4420,7 +4650,7 @@ class Plugin:
         version = tag[1:]
         if self._ver_tuple(version) < self._ver_tuple(RELEASE_MIN_INSTALLABLE):
             return {"ok": False, "error": f"Versions before {RELEASE_MIN_INSTALLABLE} "
-                                          "no longer work with Steam's store."}
+                                          "no longer work with the Steam store."}
         try:
             loop = asyncio.get_running_loop()
             res = await loop.run_in_executor(None, _prepare_release_sync, tag)
@@ -4428,7 +4658,8 @@ class Plugin:
             decky.logger.error(f"prepare_update {tag}: HTTP {exc.code}")
             if exc.code == 404:
                 return {"ok": False, "error": f"{tag} isn't a published release."}
-            return {"ok": False, "error": f"GitHub answered HTTP {exc.code}; try again shortly."}
+            return {"ok": False, "error": f"GitHub answered with an error (HTTP {exc.code}). "
+                                          "Try again in a minute."}
         except Exception as exc:
             decky.logger.error(f"prepare_update {tag} failed: {exc}")
             return {"ok": False, "error": f"Couldn't download {tag}: {exc}"}
