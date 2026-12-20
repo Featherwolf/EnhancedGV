@@ -232,7 +232,7 @@ const CODEC_SUPPORT: string = (() => {
 function describeFetch(): string {
   const f = getFetchInfo();
   if (f.startedAt && !f.settledAt) {
-    return `${f.note} — ${Math.round((Date.now() - f.startedAt) / 1000)}s`;
+    return `${f.note} · ${Math.round((Date.now() - f.startedAt) / 1000)}s`;
   }
   if (f.settledAt) {
     const took = f.startedAt ? ` in ${Math.round((f.settledAt - f.startedAt) / 1000)}s` : "";
@@ -598,7 +598,7 @@ export function QuickAccessSettings() {
   const [storeRenders, setStoreRenders] = useState<number>(getStoreRenders());
   // Live backend health probe: a dead/stale Python backend makes callables hang
   // forever (panel stuck on "loading" with no error), so surface it directly.
-  const [backend, setBackend] = useState<string>("checking…");
+  const [backend, setBackend] = useState<string>("Checking…");
   const [fetch, setFetch] = useState<string>(describeFetch());
   const [probes, setProbes] = useState(getProbeCounters());
   const [videoNote, setVideoNoteState] = useState(getVideoNote());

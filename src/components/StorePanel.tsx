@@ -223,7 +223,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       return;
     }
     if (resolved.status === "unmatched") {
-      setDiag({ panelState: "hidden", panelError: resolved.reason ?? "not identified" });
+      setDiag({ panelState: "hidden", panelError: resolved.reason ?? "game not identified" });
       return;
     }
     const hidden = !!(error || !data || !data.appdetails?.ok);
@@ -232,7 +232,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       panelError:
         error ??
         (data && !data.appdetails?.ok
-          ? (data.appdetails as { error?: string })?.error ?? "appdetails not ok"
+          ? (data.appdetails as { error?: string })?.error ?? "no store data"
           : null),
       dataOk: data
         ? {
