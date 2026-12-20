@@ -524,7 +524,8 @@ SECRET_KEY = "igdbClientSecret"   # never returned by get_settings
 
 # The settings that belong to a person rather than the device: one Deck often has
 # several Steam users. set_settings keeps these under "users", by account.
-USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames", "storeGames")
+USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames", "storeGames",
+                 "minMatch", "minReviews")
 
 
 def _user_key(user) -> str:
@@ -554,10 +555,13 @@ def _normalize_store_similar(raw) -> dict:
             path, file = assets.get("asset_url_format"), next((assets[n] for n in names if assets.get(n)), "")
             return _steam_media_url(STORE_ASSETS + str(path).replace("${FILENAME}", str(file))) if path and file else ""
 
-        score = ((it.get("reviews") or {}).get("summary_filtered") or {}).get("percent_positive")
+        score = (it.get("reviews") or {}).get("summary_filtered") or {}
+        count = int(score.get("review_count") or 0)
         items.append({"id": int(it["appid"]), "name": name, "tags": [int(t) for t in tags[:20]],
                       "cover": art("library_capsule_2x", "library_capsule"), "header": art("header_2x", "header"),
-                      "hero": art("library_hero"), "reviewPct": int(score or 0)})
+                      "hero": art("library_hero"), "reviews": count,
+                      # Below ten Steam gives no score either: too few to say.
+                      "reviewPct": int(score.get("percent_positive") or 0) if count >= 10 else 0})
     return {"ok": True, "items": items} if items else {"ok": False, "error": "nothing similar out yet"}
 
 
@@ -4184,6 +4188,10 @@ class Plugin:
             # Similar games and the suggestion also use games from the store. Opt-in: it asks the
             # store for more, and not everyone wants to be shown things to buy.
             "storeGames": False,
+            # What a game must at least have to be suggested, in percent: likeness
+            # to the game it is suggested for, and positive reviews.
+            "minMatch": 50,
+            "minReviews": 75,
             # "auto" -> the frontend resolves it to the Steam client language /
             # region at fetch time (resolveLanguage/resolveCountry in lang.ts).
             # An explicit language name here would be a manual override.

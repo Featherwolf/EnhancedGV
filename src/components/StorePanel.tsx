@@ -22,6 +22,7 @@ import { DescriptionSection } from "./DescriptionSection";
 import { FeaturesSection } from "./FeaturesSection";
 import { ReviewsSection } from "./ReviewsSection";
 import { NewsSection } from "./NewsSection";
+import { limitsOf } from "../similarCore";
 import { SimilarSection } from "./SimilarSection";
 import { DeckCompatBadge, DeckCompatDetails, categoryLabel } from "./DeckCompatBadge";
 import { useTranslation } from "../i18n";
@@ -176,7 +177,8 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
   // Steam appid backing this panel (for the reviews chip-filter fetch only) — null
   // for a non-Steam provider, whose reviews section is {ok:false} and never fetches.
   const steamAppid = steamAppidOf(fetchRef);
-  const similar = useSimilar(appid, fetchRef, settings.sections.similar, !!settings.familyGames);
+  const limits = limitsOf(settings);
+  const similar = useSimilar(appid, fetchRef, settings.sections.similar, !!settings.familyGames, limits);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // True while the panel has no store content yet (resolving / loading /
@@ -401,7 +403,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
   // games from the store are wanted too.
   const fromStore =
     settings.storeGames && steamAppid
-      ? { appid, steamId: steamAppid, family: !!settings.familyGames }
+      ? { appid, steamId: steamAppid, family: !!settings.familyGames, limits }
       : null;
   if (sec.similar && similar && (similar.length || fromStore))
     sections.push({

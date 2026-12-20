@@ -238,7 +238,8 @@ export interface StoreGame {
   id: number;
   name: string;
   tags: number[]; // strongest first
-  reviewPct: number;
+  reviewPct: number; // positive reviews, 0 = too few to say
+  reviews: number; // how many there are
   // Pictures, "" when it has none: the portrait cover, the wide one, the backdrop.
   cover: string;
   header: string;
@@ -270,6 +271,9 @@ export interface PluginSettings {
   familyGames?: boolean;
   // Similar games and the suggestion also use games the user doesn't own.
   storeGames?: boolean;
+  // The least likeness and share of positive reviews a suggestion needs, in percent.
+  minMatch?: number;
+  minReviews?: number;
   language: string;
   country: string;
   // UI language ("auto" | "en" | "pt-BR"): the plugin's OWN interface text —

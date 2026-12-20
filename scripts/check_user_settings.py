@@ -79,6 +79,8 @@ check("a new user still starts from the device's layout", get("76561198000000003
 
 save(BEN, storeGames=True)
 check("games from the store are each user's own choice", get(BEN)["storeGames"] and not get(ANA)["storeGames"])
+save(BEN, minMatch=70, minReviews=0)
+check("and so are the limits", [(get(u)["minMatch"], get(u)["minReviews"]) for u in (ANA, BEN)] == [(50, 75), (70, 0)])
 save(BEN, beta=False, uiLanguage="pt-BR")
 check("device settings reach everyone", get(ANA)["beta"] is False and get(ANA)["uiLanguage"] == "pt-BR")
 

@@ -5,7 +5,7 @@ import { storeSimilar } from "../hooks/useSimilar";
 import { useTranslation } from "../i18n";
 import { coverUrls, tagName } from "../library";
 import { openStorePage } from "../nav";
-import type { Match } from "../similarCore";
+import type { Limits, Match } from "../similarCore";
 import { SectionLoading } from "./SkeletonPanel";
 
 const WIDTH = "clamp(96px, 13vh, 176px)";
@@ -40,7 +40,7 @@ function Row({ matches }: { matches: Match[] }) {
   const shared = m.shared.map(tagName).filter(Boolean).slice(0, 4).join(", ");
   const hours = Math.round(m.game.minutes / 60);
   const played = m.store
-    ? t("similar.notOwned")
+    ? `${t("similar.reviews", { percent: m.game.reviewPct })} · ${t("similar.notOwned")}`
     : !m.game.minutes
       ? t("similar.neverPlayed")
       : hours
@@ -102,7 +102,11 @@ function Row({ matches }: { matches: Match[] }) {
       </Focusable>
       <div style={{ fontSize: 14, fontWeight: 600 }}>{m.game.name}</div>
       <div style={{ fontSize: 12.5, opacity: 0.7, marginTop: 2 }}>
-        {shared ? `${t("similar.shares", { tags: shared })} · ${played}` : played}
+        {[
+          t("similar.match", { percent: Math.round(m.score * 100) }),
+          shared && t("similar.shares", { tags: shared }),
+          played,
+        ].filter(Boolean).join(" · ")}
       </div>
     </div>
   );
@@ -118,22 +122,23 @@ export function SimilarSection({
   store,
 }: {
   matches: Match[];
-  store: { appid: number; steamId: number; family: boolean } | null;
+  store: { appid: number; steamId: number; family: boolean; limits: Limits } | null;
 }) {
   const { t } = useTranslation();
   const [more, setMore] = useState<Match[] | null>(null);
   const { appid, steamId, family } = store ?? {};
+  const { match, reviews } = store?.limits ?? { match: 0, reviews: 0 };
   useEffect(() => {
     setMore(null);
     if (!appid || !steamId) return;
     let alive = true;
-    void storeSimilar(appid, steamId, !!family).then((found) => {
+    void storeSimilar(appid, steamId, !!family, { match, reviews }).then((found) => {
       if (alive) setMore(found);
     });
     return () => {
       alive = false;
     };
-  }, [appid, steamId, family]);
+  }, [appid, steamId, family, match, reviews]);
   if (store && !more) {
     return (
       <div style={{ minHeight: `calc(${HEIGHT} + 55px)` }}>

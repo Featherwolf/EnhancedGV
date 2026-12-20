@@ -12,8 +12,10 @@ games and the home screen suggestion are on from the start, and each can be turn
   anywhere.
   - Matches come from the tags players give games on Steam, so a loosely related
     game can turn up now and then. The tags they share are always shown.
-  - Turn on **Show games you don't own** in Quick Access and games from the Steam
-    store join the row, marked "Not owned". Closest matches come first either way.
+  - **Choose what gets suggested** in Quick Access sets how close a match must be
+    and how good its reviews, here and on the home screen. Each game shows its match.
+  - Turn on **Show games you don't own** there and games from the Steam store join
+    the row, marked "Not owned": the closest and best reviewed ones.
   - To turn it off: Quick Access → EnhancedGV → **Choose and reorder sections** →
     set Similar games to Hidden.
 - **A suggestion on the home screen.** The home row starts with a well-reviewed
@@ -44,7 +46,7 @@ games and the home screen suggestion are on from the start, and each can be turn
   section layout, suggestion and switches; the layout you have now is everyone's
   starting point. Language, updates and IGDB stay the same for the whole device.
 - **Steam Family games stay out of both** unless you turn on **Include Steam
-  Family games**.
+  Family games** under **Choose what gets suggested**.
 - **Faster and lighter.** The store content is asked for the moment you open a
   game, rather than once its page has finished opening, so it shows up about half
   a second sooner in our tests.

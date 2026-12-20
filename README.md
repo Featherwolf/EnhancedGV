@@ -53,8 +53,9 @@ Open the **Quick Access menu** (the **⋯** button) and choose **EnhancedGV**:
 | Just this one suggestion | **Suggestions** → **Show another**, or **Don't suggest this game** to keep it out for good |
 | Similar games, or any other section | **Choose and reorder sections** → set it to **Hidden** |
 
-Two more switches under **Suggestions** are off until you turn them on: **Include Steam
-Family games** and **Show games you don't own**.
+**Suggestions → Choose what gets suggested** has the rest: whether Steam Family games and
+[games you don't own](#similar-games-and-how-they-are-matched) count, which both start
+off, and how close and how well reviewed a game must be.
 
 Changes apply right away, and only for the Steam user who is signed in.
 
@@ -71,10 +72,20 @@ bring up a big racing game, because both are about driving around an open world.
 closest matches come first. If a suggestion on the home screen isn't for you, **Don't
 suggest this game** keeps it out for good.
 
-**Games you don't own.** Turn on **Suggestions → Show games you don't own** and they join
-the row, marked *Not owned* and sorted with yours by how close they are. Every third
-suggestion on the home screen is one of them too. Press A on one to see it in the Steam
-store. They come from Steam's own "more like this" list, matched the same way as the rest.
+**Setting the bar.** **Suggestions → Choose what gets suggested** has two sliders:
+
+- **Minimum match** (50% to start with): how much a game must have in common with the one
+  it's suggested for. Raise it for fewer, closer games.
+- **Minimum review score** (75% to start with): the share of positive reviews on Steam.
+  Similar games always shows the ones you own, whatever their score.
+
+![The dialog with both switches and both sliders](screenshots/09-what-gets-suggested.jpg)
+
+**Games you don't own.** Turn on **Show games you don't own** in the same place and they
+join the row, marked *Not owned* and sorted with yours by how close they are. The ones that
+are both closest and best reviewed are picked. Every third suggestion on the home screen is
+one of them too. Press A on one to see it in the Steam store. They come from Steam's own
+"more like this" list, matched the same way as the rest.
 
 ![Stardew Valley's similar games, with games from the library and games not owned in one row](screenshots/08-games-not-owned.jpg)
 
@@ -224,10 +235,13 @@ game first so the game-specific options appear.
   the ones you've had for 6 months or more. There's a
   new one each time Steam starts and every 6 hours, never while you're using the home
   screen. **Show another** moves on now; **Don't suggest this game** keeps it out.
-- **Suggestions → Include Steam Family games** (off by default) — lets the suggestion
-  and Similar games use games shared with you, not just your own.
-- **Suggestions → Show games you don't own** (off by default) — adds games from the Steam
-  store to Similar games and to the suggestions on the home screen.
+- **Suggestions → Choose what gets suggested** — for the home screen and Similar games:
+  - **Include Steam Family games** (off by default) uses games shared with you, not just
+    your own.
+  - **Show games you don't own** (off by default) adds games from the Steam store.
+  - **Minimum match** and **Minimum review score** keep out what's less alike or less
+    liked.
+  - **Bring back hidden suggestions** undoes every **Don't suggest this game**.
 - **Shared device?** The section layout and Suggestions switches are separate for each
   Steam user, and suggestions come only from the signed-in user's games. Language,
   updates and IGDB credentials are shared by the whole device.

@@ -70,7 +70,7 @@ console.log("Similar games");
     game(5, "Alike, but less so", [6, 40, 41, 1, 2, 42]),
     game(6, "No tags", []),
   ];
-  const out = core.similarGames(lib, ROGUE, { id: 1, name: "Hades II" });
+  const out = core.similarGames(lib, ROGUE, { id: 1, name: "Hades II" }, { match: 0.35, reviews: 0 });
   check("closest first, unrelated and untagged left out", out.map((m) => m.game.id), [2, 5]);
   check("a game is never similar to itself", out.some((m) => m.game.id === 1), false);
   check("strongest shared tags come first", out[0].shared.slice(0, 3), [1, 2, 3]);
@@ -82,11 +82,24 @@ console.log("Similar games");
 
 console.log("Games not owned");
 {
-  const sold = (id, tags, reviewPct = 90) => ({ id, name: `Sold ${id}`, tags, reviewPct, cover: "c", header: "h", hero: "b" });
-  const items = [sold(1, [1, 2, 30, 31, 3, 32]), sold(2, [1, 2, 3, 4, 5, 7]), sold(3, CITY), sold(4, ROGUE, 60)];
-  const out = core.similarInStore(items, ROGUE, { id: 9, name: "x" });
+  const sold = (id, tags, reviewPct = 90, reviews = 5000) =>
+    ({ id, name: `Sold ${id}`, tags, reviewPct, reviews, cover: "c", header: "h", hero: "b" });
+  const CLOSE = [1, 2, 3, 4, 5, 7];
+  const items = [sold(1, [1, 2, 3, 30, 4, 31]), sold(2, CLOSE), sold(3, CITY), sold(4, ROGUE, 60)];
+  const x = { id: 9, name: "x" };
+  const ids = (list, limits) => core.similarInStore(list, ROGUE, x, limits).map((m) => m.game.id);
+  const out = core.similarInStore(items, ROGUE, x);
   check("compared like the library's, with their own pictures", [out.map((m) => m.game.id), out[0].store],
-    [[4, 2, 1], { cover: "c", header: "h", hero: "b" }]);
+    [[2, 1], { cover: "c", header: "h", hero: "b" }]);
+  check("equally close: the better reviewed first", ids([sold(1, CLOSE, 80), sold(2, CLOSE, 97)]), [2, 1]);
+  check("a little less close but far better reviewed goes first",
+    ids([sold(1, ROGUE, 76), sold(2, CLOSE, 97)]), [2, 1]);
+  check("but a great score doesn't make up for little in common",
+    ids([sold(1, [1, 2, 3, 30, 4, 31], 99), sold(2, ROGUE, 80)]), [2, 1]);
+  check("a perfect score from a handful of players isn't the best one",
+    ids([sold(1, CLOSE, 100, 12), sold(2, CLOSE, 96, 20000)]), [2, 1]);
+  check("the user's own limits: reviews", [ids(items, { match: 0.5, reviews: 0 }).includes(4), ids(items, { match: 0.5, reviews: 95 })], [true, []]);
+  check("and match", ids(items, { match: 0.8, reviews: 75 }), [2]);
   const seed = game(10, "Hades II", ROGUE, { minutes: 600, lastPlayed: 1_999_900_000 });
   const best = core.storePick(items, seed, 2_000_000_000);
   check("suggested: the closest well-reviewed one, and what it is like",
@@ -151,6 +164,22 @@ console.log("Home suggestion: whose turn");
   const one = [seed(1, 2, 400), like(1, 1)];
   check("a game finished long ago still counts", core.homePicks(one, NOW).length, 1);
   check("nothing played, nothing suggested", core.homePicks([like(1, 1)], NOW), []);
+}
+
+console.log("Limits the user sets");
+{
+  check("sensible without any", core.limitsOf({}), { match: 0.5, reviews: 75 });
+  check("theirs when set, zero included", core.limitsOf({ minMatch: 70, minReviews: 0 }), { match: 0.7, reviews: 0 });
+  check("nonsense is ignored", core.limitsOf({ minMatch: "x", minReviews: 900 }), { match: 0.5, reviews: 75 });
+  const lib = [game(1, "Hades II", ROGUE, { minutes: 900, lastPlayed: ago(1) }), game(2, "Close", [1, 2, 3, 4, 5, 7], { reviewPct: 80 }),
+    game(3, "Loose", [1, 2, 3, 30, 4, 31], { reviewPct: 95, added: ago(900) })];
+  const home = (limits) => core.homePicks(lib, NOW, [], undefined, limits).map((p) => p.game.id).sort();
+  check("the home screen keeps to them", [home({ match: 0.5, reviews: 75 }), home({ match: 0.8, reviews: 75 }), home({ match: 0.5, reviews: 90 })],
+    [[2, 3], [2], [3]]);
+  check("so do games that have been waiting", core.waitingGames(lib, NOW, { match: 0.5, reviews: 96 }), []);
+  const row = (limits) => core.similarGames(lib, ROGUE, { id: 1, name: "Hades II" }, limits).map((m) => m.game.id);
+  check("Similar games keeps to the match, and shows the user's own whatever their reviews",
+    [row({ match: 0.5, reviews: 99 }), row({ match: 0.8, reviews: 99 })], [[2, 3], [2]]);
 }
 
 console.log("Home suggestion: games that have been waiting");
@@ -456,7 +485,7 @@ console.log("One suggestion to the next");
   check("it stays, with its reason, when only the plugin reloads",
     [id(), pick.currentPick().because, pick.currentPick().since], [old, null, since]);
   // And with games from the store as well.
-  const sold = (i) => ({ id: 900 + i, name: `Sold ${i}`, tags: [1, 2, 3, 4, 5, 80 + i], reviewPct: 90, cover: "", header: "", hero: "" });
+  const sold = (i) => ({ id: 900 + i, name: `Sold ${i}`, tags: [1, 2, 3, 4, 5, 80 + i], reviewPct: 90, reviews: 900, cover: "", header: "", hero: "" });
   const askedFor = [];
   shop = (appid) => (askedFor.push(appid), { ok: true, items: [{ ...sold(0), id: 101 }, ...Array.from({ length: 9 }, (_, i) => sold(i + 1))] });
   const ALL = { homePick: true, storeGames: true };

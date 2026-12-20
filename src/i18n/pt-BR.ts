@@ -77,7 +77,7 @@ export const ptBR: Record<TranslationKey, string> = {
   "settings.suggestions": "Sugestões",
   "settings.homePick": "Sugerir um jogo na tela inicial",
   "settings.homePickDesc":
-    "Coloca em primeiro lugar, na tela inicial, um jogo seu que você nunca jogou, e diz o motivo. A maioria se parece com algo que você jogou recentemente ou jogou muito; um em cada três é sorteado entre os que você tem há 6 meses ou mais. Há um novo a cada vez que o Steam inicia e a cada 6 horas.",
+    "Coloca em primeiro lugar, na tela inicial, um jogo que você não jogou, e diz o motivo. Há um novo a cada vez que o Steam inicia e a cada 6 horas.",
   "settings.homePickNow": "Agora: {name}, porque você jogou {because}",
   "settings.homePickNowPlaying": "Agora: {name}, porque você está jogando {because}",
   "settings.homePickNowWaiting": "Agora: {name}, na sua biblioteca desde {since} e nunca jogado",
@@ -87,10 +87,25 @@ export const ptBR: Record<TranslationKey, string> = {
   "settings.homePickHide": "Não sugerir este jogo",
   "settings.homePickUnhide": "Trazer de volta sugestões ocultas ({count})",
   "settings.familyGames": "Incluir jogos da Família Steam",
-  "settings.familyGamesDesc": "Jogos semelhantes e sugestões também podem ser jogos compartilhados com você.",
+  "settings.familyGamesDesc": "Jogos compartilhados com você também contam.",
   "settings.storeGames": "Mostrar jogos que você não tem",
   "settings.storeGamesDesc":
-    "Jogos semelhantes, e uma em cada três sugestões na tela inicial, também podem ser jogos da loja Steam que não estão na sua biblioteca.",
+    "Inclui jogos da loja Steam, os mais parecidos e mais bem avaliados. Na tela inicial, uma em cada três sugestões é um deles.",
+  "suggestions.choose": "Escolher o que é sugerido",
+  "suggestions.title": "O que é sugerido",
+  "suggestions.subtitle":
+    "Vale para as páginas dos jogos e a tela inicial. Na tela inicial, a maioria das sugestões se parece com algo que você jogou recentemente ou jogou muito. Uma em cada três é sorteada entre os jogos que você tem há 6 meses ou mais.",
+  "suggestions.yours": "Seus jogos",
+  "suggestions.family": "Família Steam",
+  "suggestions.store": "Loja Steam",
+  "suggestions.limits": "a partir de {match}% de semelhança e {reviews}% de análises positivas",
+  "suggestions.hidden": "{count} ocultas",
+  "suggestions.minMatch": "Semelhança mínima",
+  "suggestions.minMatchDesc":
+    "Quanto um jogo precisa ter em comum com aquele que motivou a sugestão. Mais alto significa menos jogos, e mais parecidos.",
+  "suggestions.minReviews": "Avaliação mínima",
+  "suggestions.minReviewsDesc":
+    "A porcentagem de análises positivas no Steam. Os jogos que você tem sempre aparecem nas páginas dos jogos, seja qual for a nota.",
   "settings.nonSteamGames": "Jogos não-Steam",
   "settings.lookupEmulatedGames": "Buscar jogos emulados",
   "settings.lookupEmulatedGamesDesc":
@@ -203,10 +218,12 @@ export const ptBR: Record<TranslationKey, string> = {
   "store.sectionSimilar": "Jogos semelhantes na sua biblioteca",
   "store.noStoreData": "sem dados da loja",
 
+  "similar.match": "{percent}% de semelhança",
+  "similar.reviews": "{percent}% positivas",
   "similar.shares": "Em comum: {tags}",
   "similar.notOwned": "fora da sua biblioteca",
   "similar.storeBadge": "VOCÊ NÃO TEM",
-  "similar.none": "Nada parecido o bastante na sua biblioteca ou na loja Steam, ou não foi possível acessar a loja.",
+  "similar.none": "Nada atinge a semelhança e a avaliação mínimas que você escolheu, ou não foi possível acessar a loja Steam.",
   "similar.neverPlayed": "nunca jogado",
   "similar.hours": "{hours} h jogadas",
   "similar.underHour": "menos de uma hora jogada",

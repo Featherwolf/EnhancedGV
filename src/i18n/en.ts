@@ -81,7 +81,7 @@ export const en = {
   "settings.suggestions": "Suggestions",
   "settings.homePick": "Suggest a game on the home screen",
   "settings.homePickDesc":
-    "Puts a game you own but have never played first in the home row, and says why. Most are like something you've played lately or a lot; every third is a random one you've had for 6 months or more. There's a new one each time Steam starts, and every 6 hours.",
+    "Puts a game you haven't played first in the home row, and says why. There's a new one each time Steam starts, and every 6 hours.",
   "settings.homePickNow": "Now: {name}, because you played {because}",
   "settings.homePickNowPlaying": "Now: {name}, because you're playing {because}",
   "settings.homePickNowWaiting": "Now: {name}, in your library since {since} and never played",
@@ -91,10 +91,25 @@ export const en = {
   "settings.homePickHide": "Don't suggest this game",
   "settings.homePickUnhide": "Bring back hidden suggestions ({count})",
   "settings.familyGames": "Include Steam Family games",
-  "settings.familyGamesDesc": "Similar games and suggestions can also be games shared with you.",
+  "settings.familyGamesDesc": "Games shared with you count too.",
   "settings.storeGames": "Show games you don't own",
   "settings.storeGamesDesc":
-    "Similar games, and every third suggestion on the home screen, can also be games from the Steam store that aren't in your library.",
+    "Adds games from the Steam store, the closest and best reviewed. On the home screen, every third suggestion is one.",
+  "suggestions.choose": "Choose what gets suggested",
+  "suggestions.title": "What gets suggested",
+  "suggestions.subtitle":
+    "These apply to game pages and the home screen. On the home screen, most suggestions are like something you've played lately or a lot. Every third is a random game you've had for 6 months or more.",
+  "suggestions.yours": "Your games",
+  "suggestions.family": "Steam Family",
+  "suggestions.store": "Steam store",
+  "suggestions.limits": "from {match}% match and {reviews}% positive reviews",
+  "suggestions.hidden": "{count} hidden",
+  "suggestions.minMatch": "Minimum match",
+  "suggestions.minMatchDesc":
+    "How much a game must have in common with the one it's suggested for. Higher means fewer, closer games.",
+  "suggestions.minReviews": "Minimum review score",
+  "suggestions.minReviewsDesc":
+    "The share of positive reviews on Steam. Games you own always show on game pages, whatever their score.",
   "settings.nonSteamGames": "Non-Steam games",
   "settings.lookupEmulatedGames": "Look up emulated games",
   "settings.lookupEmulatedGamesDesc":
@@ -215,10 +230,12 @@ export const en = {
   "store.noStoreData": "no store data",
 
   // Similar games section, and the home screen suggestion
+  "similar.match": "{percent}% match",
+  "similar.reviews": "{percent}% positive",
   "similar.shares": "Shares {tags}",
   "similar.notOwned": "not in your library",
   "similar.storeBadge": "NOT OWNED",
-  "similar.none": "Nothing close enough in your library or the Steam store, or the store couldn't be reached.",
+  "similar.none": "Nothing passes your minimum match and review score, or the Steam store couldn't be reached.",
   "similar.neverPlayed": "never played",
   "similar.hours": "{hours} h played",
   "similar.underHour": "under an hour played",

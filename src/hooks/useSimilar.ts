@@ -5,7 +5,7 @@ import { resolveCountry, resolveLanguage } from "../lang";
 import { libraryTags, owns, readLibrary } from "../library";
 import { steamAppidOf } from "../providers";
 import { similarGames, similarInStore } from "../similarCore";
-import type { Match } from "../similarCore";
+import type { Limits, Match } from "../similarCore";
 import type { DataRef } from "../types";
 
 // The tags of the game on the page: the client already has them for library games. A
@@ -30,13 +30,14 @@ export async function storeSimilar(
   appid: number,
   steamId: number,
   family: boolean,
+  limits: Limits,
 ): Promise<Match[]> {
   const [tags, res] = await Promise.all([
     tagsOf(appid, steamId),
     getStoreSimilar(steamId, resolveLanguage(), resolveCountry()).catch(() => null),
   ]);
   const items = (res?.items ?? []).filter((g) => !owns(g.id, family));
-  return similarInStore(items, tags, selfOf(appid, steamId));
+  return similarInStore(items, tags, selfOf(appid, steamId), limits);
 }
 
 /**
@@ -47,6 +48,7 @@ export function useSimilar(
   ref: DataRef | null,
   enabled: boolean,
   family: boolean,
+  { match, reviews }: Limits,
 ): Match[] | null {
   const steamId = steamAppidOf(ref);
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -57,7 +59,7 @@ export function useSimilar(
     const run = async () => {
       const tags = await tagsOf(appid, steamId);
       if (!alive) return;
-      setMatches(tags.length ? similarGames(readLibrary(family), tags, selfOf(appid, steamId)) : []);
+      setMatches(tags.length ? similarGames(readLibrary(family), tags, selfOf(appid, steamId), { match, reviews }) : []);
     };
     // It is below the fold: let the page settle first.
     const timer = setTimeout(run, 400);
@@ -65,6 +67,6 @@ export function useSimilar(
       alive = false;
       clearTimeout(timer);
     };
-  }, [appid, steamId, enabled, family]);
+  }, [appid, steamId, enabled, family, match, reviews]);
   return matches;
 }

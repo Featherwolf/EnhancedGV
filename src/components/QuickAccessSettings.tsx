@@ -33,6 +33,7 @@ import type { UpdateInfo } from "../types";
 import { getGameIdentity } from "../identity";
 import { providerLabel } from "../providers";
 import { PatchNotesModal } from "./PatchNotesModal";
+import { SuggestionsModal, suggestionSummary } from "./SuggestionsModal";
 import { VersionPickerModal } from "./VersionPickerModal";
 import { SectionsModal, sectionSummary } from "./SectionsModal";
 import {
@@ -41,7 +42,6 @@ import {
   hidePick,
   onPickChange,
   refreshPick,
-  unhidePicks,
 } from "../homePick";
 import { canInstallInPlace, installRelease } from "../updater";
 import { onMatchChanged, emitMatchChanged } from "../matches";
@@ -133,7 +133,8 @@ function Hint({ children, color }: { children: ReactNode; color?: string }) {
   );
 }
 
-// The home screen suggestion, and whose games count as the library.
+// The home screen suggestion. What may be suggested, there and in Similar games, has a
+// dialog of its own (SuggestionsModal), like the sections of the game page.
 function Suggestions({
   settings,
   persist,
@@ -194,28 +195,18 @@ function Suggestions({
           </PanelSectionRow>
         </>
       )}
-      {!!settings.homePick && hidden > 0 && (
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={unhidePicks}>
-            {t("settings.homePickUnhide", { count: hidden })}
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
       <PanelSectionRow>
-        <ToggleField
-          label={t("settings.familyGames")}
-          description={t("settings.familyGamesDesc")}
-          checked={!!settings.familyGames}
-          onChange={(v: boolean) => void persist({ ...settings, familyGames: v })}
-        />
+        <Hint>{suggestionSummary(settings, hidden, t)}</Hint>
       </PanelSectionRow>
       <PanelSectionRow>
-        <ToggleField
-          label={t("settings.storeGames")}
-          description={t("settings.storeGamesDesc")}
-          checked={!!settings.storeGames}
-          onChange={(v: boolean) => void persist({ ...settings, storeGames: v })}
-        />
+        <ButtonItem
+          layout="below"
+          onClick={() =>
+            showModal(<SuggestionsModal initial={settings} onSave={(next) => void persist(next)} />)
+          }
+        >
+          {t("suggestions.choose")}
+        </ButtonItem>
       </PanelSectionRow>
     </PanelSection>
   );
@@ -863,18 +854,6 @@ export function QuickAccessSettings() {
         />
       )}
 
-      <PanelSection title={t("settings.language")}>
-        <PanelSectionRow>
-          <DropdownItem
-            label={t("settings.language")}
-            description={t("settings.languageDesc")}
-            rgOptions={languageChoices(t).map((c) => ({ data: c.pref, label: c.label }))}
-            selectedOption={settings.uiLanguage ?? "auto"}
-            onChange={(data) => void persist({ ...settings, uiLanguage: data.data as LanguagePreference })}
-          />
-        </PanelSectionRow>
-      </PanelSection>
-
       <PanelSection title={t("settings.gamePage")}>
         <PanelSectionRow>
           <Hint>{sectionSummary(settings, t)}</Hint>
@@ -903,6 +882,18 @@ export function QuickAccessSettings() {
           />
         </PanelSectionRow>
         {!!settings.nonSteamSources && <NonSteamArtwork />}
+      </PanelSection>
+
+      <PanelSection title={t("settings.language")}>
+        <PanelSectionRow>
+          <DropdownItem
+            label={t("settings.language")}
+            description={t("settings.languageDesc")}
+            rgOptions={languageChoices(t).map((c) => ({ data: c.pref, label: c.label }))}
+            selectedOption={settings.uiLanguage ?? "auto"}
+            onChange={(data) => void persist({ ...settings, uiLanguage: data.data as LanguagePreference })}
+          />
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title={t("settings.updates")}>

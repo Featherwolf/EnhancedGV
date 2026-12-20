@@ -11,7 +11,9 @@
 import { getHomePick, getStoreSimilar, setHomePick } from "./api";
 import { resolveCountry, resolveLanguage } from "./lang";
 import { libraryLoaded, owns, playNextIds, readLibrary, wasPlayed } from "./library";
-import { favourites, homePicks, nextPick, pickDue, storePick, waitingGames } from "./similarCore";
+import {
+  DEFAULT_LIMITS, favourites, homePicks, limitsOf, nextPick, pickDue, storePick, waitingGames,
+} from "./similarCore";
 import type { LibGame, Pick, Suggestion, Waiting } from "./similarCore";
 import { steamUser } from "./steamUser";
 import { withTimeout } from "./timeout";
@@ -21,7 +23,7 @@ import type { HomePickState, PluginSettings } from "./types";
 const KINDS = 3;
 const WAITING_TURN = 0;
 const STORE_TURN = 2;
-const STORE_TRIES = 3; // played games to ask the store about before giving up
+const STORE_SEEDS = 3; // played games to ask the store about, to take the best of it all
 const STORE_MS = 15_000; // how long one answer may take: it can mean two requests
 const RETRY_MS = 5 * 60_000; // with nothing to suggest, how often to look again...
 const LOADING_MS = 3 * 60_000; // ...but just after Steam starts, its library may still
@@ -33,6 +35,7 @@ let owner = "";
 let on = false;
 let family = false;
 let store = false; // games the user doesn't own, too
+let limits = DEFAULT_LIMITS;
 let current: Suggestion | null = null;
 let triedAt = 0; // when a suggestion was last looked for
 // What `owner` has been suggested so far. The backend keeps it in a file (Steam
@@ -93,7 +96,7 @@ function ownPick(library: LibGame[], was: HomePickState, keep: boolean, turn: nu
   const shown = was.shown ?? [];
   const turnedDown = new Set(was.hidden);
   const seen = new Set(shown);
-  const waiting = waitingGames(library, now).filter((w) => !turnedDown.has(w.game.id));
+  const waiting = waitingGames(library, now, limits).filter((w) => !turnedDown.has(w.game.id));
   const unseen = waiting.filter((w) => !seen.has(w.game.id));
   const anyUnseen = (): Waiting | null => unseen[Math.floor(Math.random() * unseen.length)] ?? null;
   const first =
@@ -105,6 +108,7 @@ function ownPick(library: LibGame[], was: HomePickState, keep: boolean, turn: nu
   // played is most of the work in a big library, so only when they don't.
   const picks = homePicks(library, now, playNextIds(), (some) =>
     some.some(({ game: { id } }) => !turnedDown.has(id) && (keep ? id === was.id : !seen.has(id))),
+    limits,
   ).filter((p) => !turnedDown.has(p.game.id));
   const kept = keep && picks.find((p) => p.game.id === was.id);
   if (kept) return kept;
@@ -121,18 +125,19 @@ async function fromStore(library: LibGame[], was: HomePickState, keep: boolean, 
   const at = Math.floor(turn / KINDS) % (follow.length || 1);
   const seeds = keep
     ? library.filter((g) => g.id === was.from)
-    : [...follow.slice(at), ...follow.slice(0, at)].slice(0, STORE_TRIES);
-  for (const seed of seeds) {
-    const answer = await withTimeout(
-      getStoreSimilar(seed.id, resolveLanguage(), resolveCountry()), "get_store_similar", STORE_MS,
-    ).catch(() => null);
-    const items = (answer?.items ?? []).filter(
-      (g) => !skip.has(g.id) && !owns(g.id, family) && (!keep || g.id === was.id),
-    );
-    const found = storePick(items, seed, now);
-    if (found) return found;
-  }
-  return null;
+    : [...follow.slice(at), ...follow.slice(0, at)].slice(0, STORE_SEEDS);
+  const found = await Promise.all(
+    seeds.map(async (seed) => {
+      const answer = await withTimeout(
+        getStoreSimilar(seed.id, resolveLanguage(), resolveCountry()), "get_store_similar", STORE_MS,
+      ).catch(() => null);
+      const items = (answer?.items ?? []).filter(
+        (g) => !skip.has(g.id) && !owns(g.id, family) && (!keep || g.id === was.id),
+      );
+      return storePick(items, seed, now, limits);
+    }),
+  );
+  return found.reduce((best, p) => (p && (!best || p.worth > best.worth) ? p : best), null);
 }
 
 // Put `next` up, and remember it unless it is the one that was there already.
@@ -220,12 +225,19 @@ export function cyclePick(busy: boolean): void {
  *  someone else signs in (with that user's settings). */
 export function applyHomePickSettings(s: PluginSettings): void {
   const user = steamUser();
-  if (owner === user && on === !!s.homePick && family === !!s.familyGames && store === !!s.storeGames) return;
+  const now = limitsOf(s);
+  if (
+    owner === user && on === !!s.homePick && family === !!s.familyGames && store === !!s.storeGames &&
+    limits.match === now.match && limits.reviews === now.reviews
+  ) {
+    return;
+  }
   if (owner !== user) current = saved = null;
   owner = user;
   on = !!s.homePick;
   family = !!s.familyGames;
   store = !!s.storeGames;
+  limits = now;
   waitingForStore = false; // whatever was asked, was asked under other settings
   if (on && owner && !saved) read();
   refreshPick();

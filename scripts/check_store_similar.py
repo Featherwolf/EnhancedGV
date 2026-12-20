@@ -40,10 +40,11 @@ def check(name, cond, extra=""):
 def item(i, name="Game", **more):
     return {"success": 1, "visible": True, "type": 0, "appid": i, "name": f"{name} {i}", "tagids": list(range(1, 25)),
             "assets": {"asset_url_format": f"steam/apps/{i}/${{FILENAME}}?t=1", "library_capsule": "ab/library_600x900.jpg", "header_2x": "header_2x.jpg", "header": "header.jpg"},
-            "reviews": {"summary_filtered": {"percent_positive": 91}}, **more}
+            "reviews": {"summary_filtered": {"percent_positive": 91, "review_count": 500}}, **more}
 
 ITEMS = {20: item(20), 30: item(30, type=4), 40: item(40, release={"is_coming_soon": True}), 50: item(50, visible=False),
-         60: item(60, tagids=[]), 70: item(70, assets={}), 80: {"success": 42, "appid": 80},
+         60: item(60, tagids=[]),
+         70: item(70, assets={}, reviews={"summary_filtered": {"percent_positive": 100, "review_count": 3}}), 80: {"success": 42, "appid": 80},
          90: item(90, assets={"asset_url_format": "@evil.example/${FILENAME}", "library_capsule": "x.jpg"})}
 PAGE = "".join(f'<a data-ds-appid="{i}" href="#"></a>' for i in (10, 20, 20, 30, 40, 50, 60, 70, 80, 90)) + \
     '<a data-ds-appid="1,2,3"></a><a data-ds-appid="x"></a>'
@@ -65,6 +66,7 @@ ask = lambda *a: asyncio.run(P.get_store_similar(*a))
 r = ask(10, "german", "de")
 check("only games that are out, with tags", [g["id"] for g in r.get("items", [])] == [20, 70, 90], r)
 check("name, tags and review score", (r["items"][0]["name"], len(r["items"][0]["tags"]), r["items"][0]["reviewPct"]) == ("Game 20", 20, 91))
+check("a score from a few reviews counts as none", (r["items"][0]["reviews"], r["items"][1]["reviewPct"]) == (500, 0), r["items"][1])
 check("the cover is on Steam's CDN",
       r["items"][0]["cover"] == "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/20/ab/library_600x900.jpg?t=1",
       r["items"][0]["cover"])
