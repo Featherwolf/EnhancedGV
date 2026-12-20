@@ -14,39 +14,40 @@ games and the home screen suggestion are on from the start, and each can be turn
     game can turn up now and then. The tags they share are always shown.
   - **Choose what gets suggested** in Quick Access sets how close a match must be
     and how good its reviews, here and on the home screen. Each game shows its match.
-  - Turn on **Show games you don't own** there and games from the Steam store join
-    the row, marked "Not owned": the closest and best reviewed ones.
-  - To turn it off: Quick Access → EnhancedGV → **Choose and reorder sections** →
-    set Similar games to Hidden.
+  - Turn on **Show games you don't own** there, and the closest and best-reviewed
+    games from the Steam store join the row, marked "NOT OWNED".
+  - To turn it off: Quick Access → EnhancedGV → Game page →
+    **Choose and reorder sections** → set Similar games to Hidden.
 - **A suggestion on the home screen.** The home row starts with a well-reviewed
   game you own but have never played. It says what it is and why: "Suggested
   because you're playing Hades II".
-  - To turn it off: Quick Access → EnhancedGV → **Suggest a game on the home
-    screen**. With it off, the plugin leaves Steam's home screen alone.
+  - To turn it off: Quick Access → EnhancedGV → Suggestions →
+    **Suggest a game on the home screen**. With it off, the plugin leaves Steam's
+    home screen alone.
   - It follows what you've played lately and what you've played most, taking
-    turns between them, and gives a small push to games that are installed, Deck
-    Verified, or in Steam's own Play Next list.
+    turns between them. Games that are installed, Deck Verified, or in Steam's own
+    Play Next list come up a little sooner.
   - Every third one is picked at random from the games you've had for 6 months or
-    more and never played: "Owned since March 2021, never played".
+    more and never played: "Suggested: owned since March 2021, never played".
   - With **Show games you don't own** on, every third one is from the Steam store.
     Press A to see it there.
   - There's a new one each time Steam starts and every 6 hours, but never while
     you're using the home screen. Nothing repeats until everything that fits has
-    had a turn, and a game you start playing makes way for the next.
-  - **Show another** in Quick Access moves on right away. **Don't suggest this
-    game** keeps one out for good, and you can bring those back. Games you dismissed
+    had a turn. A game you start playing makes way for the next.
+  - **Show another** in Quick Access moves on right away. **Don't suggest this game**
+    keeps one out for good, and you can bring those back. Games you dismissed
     from Steam's Play Next stay out too.
   - The label stays on the game's art with CSS Loader themes that rearrange the
     home screen, such as Art Hero, and stands in for Steam's "New to library" badge.
-- **Put sections in your order.** **Choose and reorder sections** in Quick
-  Access now has arrows to move each section up or down, videos and screenshots
-  included.
+- **Put sections in your order.** **Choose and reorder sections** in Quick Access
+  now has arrows to move each section up or down, videos and screenshots included.
 - **Made for a shared Deck.** Similar games and suggestions come from the library
   and play history of whoever is signed in to Steam. Each Steam user has their own
-  section layout, suggestion and switches; the layout you have now is everyone's
-  starting point. Language, updates and IGDB stay the same for the whole device.
-- **Steam Family games stay out of both** unless you turn on **Include Steam
-  Family games** under **Choose what gets suggested**.
+  section layout, suggestion and settings for both. The layout you have now is
+  everyone's starting point. Language, updates and IGDB stay the same for the whole
+  device.
+- **Steam Family games stay out of both** unless you turn on
+  **Include Steam Family games** under **Choose what gets suggested**.
 - **Faster and lighter.** The store content is asked for the moment you open a
   game, rather than once its page has finished opening, so it shows up about half
   a second sooner in our tests.
@@ -58,7 +59,7 @@ games and the home screen suggestion are on from the start, and each can be turn
   time a game page opened.
 - **Fixed:** an emulated game could show one of its DLC packs instead, when IGDB's
   search left the game itself out (Super Smash Bros. Ultimate on the Switch). Games
-  matched before are checked again the next time you open them; matches you chose
+  matched before are checked again the next time you open them. Matches you chose
   yourself stay as they are.
 - **Fixed:** after updating from Quick Access, the panel stayed on the old version
   and offered the same update again.
