@@ -21,6 +21,7 @@ import asyncio
 import functools
 import hashlib
 import io
+import signal
 import zipfile
 import unicodedata
 import urllib.parse
@@ -2647,8 +2648,30 @@ def _parse_pn_article(raw_html: str):
 # --------------------------------------------------------------------------- #
 # Plugin
 # --------------------------------------------------------------------------- #
+def _quit_when_told() -> None:
+    """Once Decky says stop, be gone within a second, even if this process is stuck.
+
+    Decky stops a plugin with SIGTERM and closes its socket to it. When the closed
+    socket is noticed first, Decky's read loop in this process spins without ever
+    yielding, so the event loop never gets to the signal. Decky then kills the process
+    after 5 seconds. During an update, Decky can be waiting on that same socket, and
+    from then on it spins too: every plugin is dead until Decky is restarted.
+
+    Decky's own clean shutdown still gets the signal, and normally ends the process in
+    a tenth of a second. This handler runs even in that loop, and only sets an alarm,
+    whose default action ends the process. Decky tries the socket again after 2 seconds,
+    so one second is in time. Settings are written to a temporary file and then moved
+    into place, so none can be cut short. scripts/check_quits_when_told.py tests this.
+    """
+    try:
+        signal.signal(signal.SIGTERM, lambda *_: signal.alarm(1))
+    except (AttributeError, ValueError):
+        pass  # no alarms on Windows, and only the main thread may set handlers
+
+
 class Plugin:
     async def _main(self):
+        _quit_when_told()
         self.loop = asyncio.get_event_loop()
         self._inflight = {}
         os.makedirs(CACHE_DIR, exist_ok=True)
