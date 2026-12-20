@@ -77,16 +77,20 @@ export const ptBR: Record<TranslationKey, string> = {
   "settings.suggestions": "Sugestões",
   "settings.homePick": "Sugerir um jogo na tela inicial",
   "settings.homePickDesc":
-    "Coloca em primeiro lugar, na tela inicial, um jogo seu que você nunca jogou, e diz o motivo. Segue o que você jogou recentemente e o que mais jogou. Há um novo a cada vez que o Steam inicia e a cada 6 horas.",
+    "Coloca em primeiro lugar, na tela inicial, um jogo seu que você nunca jogou, e diz o motivo. A maioria se parece com algo que você jogou recentemente ou jogou muito; um em cada três é sorteado entre os que você tem há 6 meses ou mais. Há um novo a cada vez que o Steam inicia e a cada 6 horas.",
   "settings.homePickNow": "Agora: {name}, porque você jogou {because}",
   "settings.homePickNowPlaying": "Agora: {name}, porque você está jogando {because}",
+  "settings.homePickNowWaiting": "Agora: {name}, na sua biblioteca desde {since} e nunca jogado",
   "settings.homePickNone":
-    "Nada para sugerir ainda. É preciso ter um jogo bem avaliado que você nunca jogou, parecido com um ao qual você já dedicou algum tempo.",
+    "Nada para sugerir ainda. É preciso ter um jogo bem avaliado que você nunca jogou, parecido com um ao qual você já dedicou algum tempo, ou que você tenha há 6 meses.",
   "settings.homePickAnother": "Mostrar outro",
   "settings.homePickHide": "Não sugerir este jogo",
   "settings.homePickUnhide": "Trazer de volta sugestões ocultas ({count})",
   "settings.familyGames": "Incluir jogos da Família Steam",
   "settings.familyGamesDesc": "Jogos semelhantes e sugestões também podem ser jogos compartilhados com você.",
+  "settings.storeGames": "Mostrar jogos que você não tem",
+  "settings.storeGamesDesc":
+    "Jogos semelhantes, e uma em cada três sugestões na tela inicial, também podem ser jogos da loja Steam que não estão na sua biblioteca.",
   "settings.nonSteamGames": "Jogos não-Steam",
   "settings.lookupEmulatedGames": "Buscar jogos emulados",
   "settings.lookupEmulatedGamesDesc":
@@ -200,12 +204,17 @@ export const ptBR: Record<TranslationKey, string> = {
   "store.noStoreData": "sem dados da loja",
 
   "similar.shares": "Em comum: {tags}",
+  "similar.notOwned": "fora da sua biblioteca",
+  "similar.storeBadge": "VOCÊ NÃO TEM",
+  "similar.none": "Nada parecido o bastante na sua biblioteca ou na loja Steam, ou não foi possível acessar a loja.",
   "similar.neverPlayed": "nunca jogado",
   "similar.hours": "{hours} h jogadas",
   "similar.underHour": "menos de uma hora jogada",
   "home.because": "Sugerido porque você jogou {name}",
   "home.becausePlaying": "Sugerido porque você está jogando {name}",
+  "home.waiting": "Sugestão: seu desde {since}, nunca jogado",
   "home.heading": "Sugerido para você",
+  "home.openStore": "Ver na loja",
 
   "description.none": "Nenhuma descrição disponível.",
 

@@ -76,7 +76,9 @@ TTL = {"appdetails": 86400, "deck": 86400, "reviews": 3600, "reviews_sum": 3600,
        # refetched often.
        "switch_news": 86400,
        # A store page's tags, for Similar games on a non-Steam match.
-       "tags": 604800}
+       "tags": 604800,
+       # What the store lists as similar to a game ("Show games you don't own").
+       "store_similar": 604800}
 # Negative results (fetch failed / success=false) are cached only briefly so a
 # transient network/SSL failure doesn't linger after it's resolved.
 NEGATIVE_TTL = 120
@@ -522,7 +524,7 @@ SECRET_KEY = "igdbClientSecret"   # never returned by get_settings
 
 # The settings that belong to a person rather than the device: one Deck often has
 # several Steam users. set_settings keeps these under "users", by account.
-USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames")
+USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames", "storeGames")
 
 
 def _user_key(user) -> str:
@@ -531,16 +533,46 @@ def _user_key(user) -> str:
     return u if u.isascii() and u.isdigit() and len(u) <= 20 and int(u) else ""
 
 
+STORE_SIMILAR_MAX = 50   # games asked about per page, in one request
+STORE_ASSETS = "https://shared.fastly.steamstatic.com/store_item_assets/"
+
+
+def _normalize_store_similar(raw) -> dict:
+    """Games out now, from a GetItems reply, in the order they were asked for."""
+    items = []
+    for it in ((raw or {}).get("response") or {}).get("store_items") or []:
+        if not isinstance(it, dict) or it.get("success") != 1 or not it.get("visible"):
+            continue
+        name, tags = str(it.get("name") or "").strip(), it.get("tagids")
+        if it.get("type", 0) != 0 or not it.get("appid") or not name or not tags \
+                or (it.get("release") or {}).get("is_coming_soon"):
+            continue
+        assets = it.get("assets") or {}
+
+        def art(*names):
+            """The first of these pictures the game has, on Steam's CDN, or ""."""
+            path, file = assets.get("asset_url_format"), next((assets[n] for n in names if assets.get(n)), "")
+            return _steam_media_url(STORE_ASSETS + str(path).replace("${FILENAME}", str(file))) if path and file else ""
+
+        score = ((it.get("reviews") or {}).get("summary_filtered") or {}).get("percent_positive")
+        items.append({"id": int(it["appid"]), "name": name, "tags": [int(t) for t in tags[:20]],
+                      "cover": art("library_capsule_2x", "library_capsule"), "header": art("header_2x", "header"),
+                      "hero": art("library_hero"), "reviewPct": int(score or 0)})
+    return {"ok": True, "items": items} if items else {"ok": False, "error": "nothing similar out yet"}
+
+
 def _home_pick_state(raw) -> dict:
     """One user's suggestion state, holding nothing but whole numbers: the game
-    (`id`), when it came up (`at`) and in which run of Steam (`start`), then the
-    games already `shown`, oldest first, and those `hidden` for good."""
+    (`id`), when it came up (`at`) and in which run of Steam (`start`), when it was
+    added if that is why it was suggested (`since`), the played game a store one is
+    like (`from`), how many there have been (`turn`), then the games already `shown`, oldest first, and those `hidden` for
+    good."""
     raw = raw if isinstance(raw, dict) else {}
 
     def whole(v) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 53
 
-    out = {k: raw[k] for k in ("id", "at", "start") if whole(raw.get(k))}
+    out = {k: raw[k] for k in ("id", "at", "start", "since", "from", "turn") if whole(raw.get(k))}
     for k in ("shown", "hidden"):
         ids = raw.get(k)
         out[k] = [x for x in ids if whole(x)][-20000:] if isinstance(ids, list) else []
@@ -3008,6 +3040,47 @@ class Plugin:
 
         return await self._fetch("tags", str(appid), url, norm)
 
+    async def get_store_similar(self, appid: int, lang: str = "english", cc: str = "us"):
+        """The games Steam's store lists as similar to `appid`, with the name, tags
+        and cover the panel needs. Only asked for with "Show games you don't own"
+        on. The list is a web page with bare ids; what they are comes from the
+        same item service as get_store_tags, in one request for all of them."""
+        try:
+            appid = int(appid)
+        except Exception:
+            return {"ok": False, "error": "invalid appid"}
+        key = f"{appid}_{lang}_{cc}"
+        cached, fresh = _read_cache_entry("store_similar", key)
+        if cached is not None and fresh:
+            return cached
+        try:
+            page = await asyncio.get_running_loop().run_in_executor(
+                None, _http_get_text,
+                f"https://store.steampowered.com/recommended/morelike/app/{appid}/",
+                ("store.steampowered.com",))
+        except Exception as exc:
+            decky.logger.error(f"store_similar fetch failed for {appid}: {exc}")
+            if cached is not None:
+                return cached
+            res = {"ok": False, "error": str(exc)}
+            _write_negative("store_similar", key, res)
+            return res
+        # A bundle has several ids in one attribute; those aren't games to show.
+        ids = [int(i) for i in dict.fromkeys(re.findall(r'data-ds-appid="(\d{1,10})"', page))]
+        ids = [i for i in ids if i != appid][:STORE_SIMILAR_MAX]
+        if not ids:
+            res = {"ok": False, "error": "the store lists nothing similar"}
+            _write_negative("store_similar", key, res)
+            return res
+        url = ("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" +
+               urllib.parse.urlencode({"input_json": json.dumps({
+                   "ids": [{"appid": i} for i in ids],
+                   "context": {"language": lang, "country_code": str(cc).upper()},
+                   "data_request": {"include_tag_count": 20, "include_assets": True,
+                                    "include_reviews": True, "include_release": True},
+               })}))
+        return await self._fetch("store_similar", key, url, _normalize_store_similar)
+
     # --- aggregate: the frontend calls THIS -------------------------------- #
     async def get_all(self, appid: int, lang: str = "english", cc: str = "us"):
         try:
@@ -4108,6 +4181,9 @@ class Plugin:
             "homePick": True,
             # Count Steam Family games as the user's library. Opt-in.
             "familyGames": False,
+            # Similar games and the suggestion also use games from the store. Opt-in: it asks the
+            # store for more, and not everyone wants to be shown things to buy.
+            "storeGames": False,
             # "auto" -> the frontend resolves it to the Steam client language /
             # region at fetch time (resolveLanguage/resolveCountry in lang.ts).
             # An explicit language name here would be a manual override.

@@ -13,3 +13,7 @@ export function openExternal(url: unknown): void {
   if (!/^https?:\/\/[^/\s]/i.test(u)) return;
   Navigation.NavigateToExternalWeb(u);
 }
+
+/** A game's page in the Steam store, for one that isn't in the library. */
+export const openStorePage = (appid: number): void =>
+  openExternal(`https://store.steampowered.com/app/${appid}/`);

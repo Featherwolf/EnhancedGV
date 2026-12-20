@@ -233,11 +233,26 @@ export interface ExpandedToggles {
   similar: boolean;
 }
 
+/** A game from Steam's store, as "Show games you don't own" needs it. */
+export interface StoreGame {
+  id: number;
+  name: string;
+  tags: number[]; // strongest first
+  reviewPct: number;
+  // Pictures, "" when it has none: the portrait cover, the wide one, the backdrop.
+  cover: string;
+  header: string;
+  hero: string;
+}
+
 /** What the home screen has suggested to one Steam user. */
 export interface HomePickState {
   id?: number; // the suggestion
   at?: number; // when it was made
   start?: number; // when the Steam client it was made in started
+  since?: number; // for a game that has been waiting: when it was added
+  from?: number; // for one from the store: the played game it is like
+  turn?: number; // how many have been made, which decides the kind
   shown?: number[]; // what has been suggested, oldest first
   hidden?: number[]; // "Don't suggest this game"
 }
@@ -253,6 +268,8 @@ export interface PluginSettings {
   homePick?: boolean;
   // Count Steam Family games as the user's library, for Similar games and the suggestion.
   familyGames?: boolean;
+  // Similar games and the suggestion also use games the user doesn't own.
+  storeGames?: boolean;
   language: string;
   country: string;
   // UI language ("auto" | "en" | "pt-BR"): the plugin's OWN interface text —

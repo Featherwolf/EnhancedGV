@@ -26,13 +26,16 @@ export function readLibrary(family: boolean): LibGame[] {
     );
     for (const a of appStore?.allApps ?? []) {
       if (a?.app_type !== APP_TYPE_GAME || hidden.has(a.appid)) continue;
-      if (!family && a.BIsBorrowed?.()) continue;
+      const borrowed = !!a.BIsBorrowed?.();
+      if (!family && borrowed) continue;
       games.push({
         id: a.appid,
         name: String(a.display_name ?? ""),
         tags: Array.from((a.store_tag ?? []) as Iterable<number>),
         minutes: a.minutes_playtime_forever ?? 0,
         lastPlayed: a.rt_last_time_played ?? 0,
+        // For a shared game this is when its owner got it, which says nothing here.
+        added: borrowed ? 0 : a.rt_purchased_time ?? 0,
         reviewPct: a.review_percentage_with_bombs ?? 0,
         installed: !!a.local_per_client_data?.installed,
         deckVerified: a.steam_deck_compat_category === DECK_VERIFIED,
@@ -44,6 +47,16 @@ export function readLibrary(family: boolean): LibGame[] {
     /* Steam's stores changed shape: no suggestions */
   }
   return games;
+}
+
+/** Whether the game is the user's: in the library, and not just shared with them. */
+export function owns(appid: number, family: boolean): boolean {
+  try {
+    const a = stores().appStore?.GetAppOverviewByAppID?.(appid);
+    return !!a && (family || !a.BIsBorrowed?.());
+  } catch {
+    return false;
+  }
 }
 
 /** Whether the game has been started by now, as Steam counts it. */

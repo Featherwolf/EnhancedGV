@@ -16,18 +16,21 @@ SteamOS that helps you get from *"what should I play?"* to playing:
 - **Can't decide?** The home screen suggests one game you own but have never
   played, and says why: *"Suggested because you're playing Hades II"*. There's a
   new one each time Steam starts.
+- **Forgot you even own it?** Every third suggestion is a random one that has been
+  waiting for 6 months or more: *"Owned since March 2021, never played"*.
 - **Forgot what a game is?** Its library page now has the trailer, screenshots,
   description and reviews from the Steam store. You don't have to leave your library
   or look it up on your phone.
 - **Liked something and want more of it?** **Similar games** shows what else you own
-  that's like it, with the tags they share.
+  that's like it, with the tags they share. If you want to look further, it can also
+  show [games you don't own](#similar-games-and-how-they-are-matched).
 - **Sharing your Deck?** Whoever picks it up can see what each game is before they
   press Play. Each Steam user gets suggestions from their own games and their own
   layout.
 
 Suggestions are worked out on your device and your library isn't sent anywhere. There's
-no account to make, and the **Play** button is never covered. Everything above is on
-when you install it, and [each part can be turned off](#turning-things-off).
+no account to make, and the **Play** button is never covered. All of this is on when you
+install it, except games you don't own, and [each part can be turned off](#turning-things-off).
 
 ## Screenshots
 
@@ -50,7 +53,30 @@ Open the **Quick Access menu** (the **⋯** button) and choose **EnhancedGV**:
 | Just this one suggestion | **Suggestions** → **Show another**, or **Don't suggest this game** to keep it out for good |
 | Similar games, or any other section | **Choose and reorder sections** → set it to **Hidden** |
 
+Two more switches under **Suggestions** are off until you turn them on: **Include Steam
+Family games** and **Show games you don't own**.
+
 Changes apply right away, and only for the Steam user who is signed in.
+
+## Similar games, and how they are matched
+
+Similar games and the "because you played" suggestions come from the **tags players
+give games on Steam**. Two games match when they share enough tags, and the tags at the
+top of a game's list count for the most. The shared ones are always shown, so you can
+see why a game is there.
+
+That makes it a nudge, not a verdict. Tags say what a game is made of, not how it
+feels, so a loosely related game will turn up now and then: a cozy delivery game can
+bring up a big racing game, because both are about driving around an open world. The
+closest matches come first. If a suggestion on the home screen isn't for you, **Don't
+suggest this game** keeps it out for good.
+
+**Games you don't own.** Turn on **Suggestions → Show games you don't own** and they join
+the row, marked *Not owned* and sorted with yours by how close they are. Every third
+suggestion on the home screen is one of them too. Press A on one to see it in the Steam
+store. They come from Steam's own "more like this" list, matched the same way as the rest.
+
+![Stardew Valley's similar games, with games from the library and games not owned in one row](screenshots/08-games-not-owned.jpg)
 
 ## What it adds to the library page
 
@@ -61,7 +87,7 @@ Below the header and the Play button, in the page's own scrolling area:
 | **Summary** | What the game is about, its review score and its Steam Deck compatibility |
 | **Videos & screenshots** | Trailers that play in place, and screenshots. D-pad to browse, A to play or zoom, Y fullscreen, X mute |
 | **About this game** | The full store description, with its images and animated clips |
-| **Similar games** | Games in your library like this one, with the tags they share and how long you've played them |
+| **Similar games** | Games in your library like this one, with the tags they share and how long you've played them. Optionally, ones you don't own |
 | **Features & details** | Genres, developer, publisher, release date, platforms, controller support, Metacritic, price, languages |
 | **Steam Deck compatibility** | Verified, Playable or Unsupported, with the reviewer's notes |
 | **Reviews** | All-time, recent, Steam Deck players' and localized scores, filters (All, Positive, Negative, Steam Deck), and reviews to read in full |
@@ -90,9 +116,11 @@ needed. Your own free [IGDB credentials](#igdb-credentials-optional) are optiona
   guarded, so a Steam client update degrades to "no panel" rather than crashing.
 - **The home screen suggestion** is the one thing that changes what Steam draws: it
   wraps the component behind the home row and hands Steam the same list with the
-  suggested game first (`src/homeCard.tsx`). If anything there fails, Steam's own row
-  is shown. Which game to suggest is worked out from tags, play time and review scores
-  the Steam client already has.
+  suggested game first (`src/homeCard.tsx`). Steam can't draw a game that isn't in the
+  library, so for one of those the plugin draws the card and the picture behind it. If
+  anything there fails, Steam's own row
+  is shown. Which game to suggest is worked out from tags, play time, review scores and
+  the date you got each game, all of which the Steam client already has.
 - **Getting on screen fast**: opening a game starts the store fetch straight
   away, and a short retry burst injects the host the moment the
   page is laid out (a 2 s heartbeat then just covers tab switches and page
@@ -116,8 +144,10 @@ needed. Your own free [IGDB credentials](#igdb-credentials-optional) are optiona
 Data sources (no API key required): store **appdetails**, reviews
 (**ajaxappreviews**, what the store page itself uses), store **search** (`storesearch`, for
 matching non-Steam games), news (**ISteamNews**), the Steam Deck
-**compatibility report**, and a store page's **tags** (for Similar games, when a
-non-Steam game matches a Steam game you don't own) — plus a read-only GitHub Releases check for update
+**compatibility report**, a store page's **tags** (for Similar games, when a
+non-Steam game matches a Steam game you don't own), and, with **Show games you don't
+own** on, the store's **more like this** page and the names, tags and covers of the
+games on it — plus a read-only GitHub Releases check for update
 notifications. Per-game matches are stored locally and never leave your device.
 
 ## Install on a Steam Deck / SteamOS device
@@ -189,12 +219,15 @@ game first so the game-specific options appear.
   About, Features & details, Steam Deck, Reviews, Update history, Similar games) to Hidden,
   Collapsed or Expanded, and move it up or down with the arrows.
 - **Suggestions → Suggest a game on the home screen** (on by default) — starts the
-  home row with a well-reviewed game you own but have never played, and says which
-  game it resembles: one you've played lately or one you've played a lot. There's a
+  home row with a well-reviewed game you own but have never played, and says why. Most
+  are like something you've played lately or a lot; every third is picked at random from
+  the ones you've had for 6 months or more. There's a
   new one each time Steam starts and every 6 hours, never while you're using the home
   screen. **Show another** moves on now; **Don't suggest this game** keeps it out.
 - **Suggestions → Include Steam Family games** (off by default) — lets the suggestion
   and Similar games use games shared with you, not just your own.
+- **Suggestions → Show games you don't own** (off by default) — adds games from the Steam
+  store to Similar games and to the suggestions on the home screen.
 - **Shared device?** The section layout and Suggestions switches are separate for each
   Steam user, and suggestions come only from the signed-in user's games. Language,
   updates and IGDB credentials are shared by the whole device.
@@ -408,7 +441,10 @@ which part broke:
 - **Rate limits.** The store endpoints are unofficial and throttle roughly
   ~200 req / 5 min per IP; the disk cache + de-dup keep normal use far below that.
 - **Privacy.** Requests go directly from your device to Steam's public store
-  APIs for the game you're viewing, and update checks go to GitHub. Only if you
+  APIs for the game you're viewing, and update checks go to GitHub. What you own and
+  play is only read on the device. Looking for games you don't own asks Steam's store
+  about one game at a time, the one on the page or one you play, and the ones you have
+  are taken out afterwards, on the device. Only if you
   turn on non-Steam lookups does a game's name go to hasheous.org (and to IGDB,
   if you add your own credentials, and to perfectly-nintendo.com for a Switch
   game's update history). No account is needed, and matches are stored locally.

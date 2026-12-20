@@ -59,7 +59,7 @@ import {
 import type { DiagState } from "../diag";
 import { DEFAULT_EXPANDED } from "../types";
 import type { PluginSettings } from "../types";
-import { useTranslation, LANGUAGE_UPDATED_EVENT } from "../i18n";
+import { monthYear, useTranslation, LANGUAGE_UPDATED_EVENT } from "../i18n";
 import type { TranslationKey, LanguagePreference } from "../i18n";
 
 const DEFAULTS: PluginSettings = {
@@ -166,12 +166,17 @@ function Suggestions({
       {!!settings.homePick && (
         <PanelSectionRow>
           <Hint>
-            {pick
-              ? t(pick.playing ? "settings.homePickNowPlaying" : "settings.homePickNow", {
-                  name: pick.game.name,
-                  because: pick.because.name,
-                })
-              : t("settings.homePickNone")}
+            {!pick
+              ? t("settings.homePickNone")
+              : !pick.because
+                ? t("settings.homePickNowWaiting", {
+                    name: pick.game.name,
+                    since: monthYear(pick.since),
+                  })
+                : t(pick.playing ? "settings.homePickNowPlaying" : "settings.homePickNow", {
+                    name: pick.game.name,
+                    because: pick.because.name,
+                  }) + (pick.store ? ` · ${t("similar.notOwned")}` : "")}
           </Hint>
         </PanelSectionRow>
       )}
@@ -202,6 +207,14 @@ function Suggestions({
           description={t("settings.familyGamesDesc")}
           checked={!!settings.familyGames}
           onChange={(v: boolean) => void persist({ ...settings, familyGames: v })}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label={t("settings.storeGames")}
+          description={t("settings.storeGamesDesc")}
+          checked={!!settings.storeGames}
+          onChange={(v: boolean) => void persist({ ...settings, storeGames: v })}
         />
       </PanelSectionRow>
     </PanelSection>

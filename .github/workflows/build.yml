@@ -127,6 +127,11 @@ jobs:
       - name: Check each Steam user's settings stay their own
         run: python3 scripts/check_user_settings.py
 
+      # "Show games you don't own" takes a list from the store and shows it: only
+      # released games, covers only from Steam's CDN, two requests a week per game.
+      - name: Check games from the store are fit to show
+        run: python3 scripts/check_store_similar.py
+
       - name: Install dependencies
         run: npm install
 

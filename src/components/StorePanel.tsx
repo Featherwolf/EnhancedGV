@@ -397,14 +397,19 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       defaultOpen: expanded.news,
       node: pending ? <SectionLoading lines={3} /> : failed ?? <NewsSection news={data.news} />,
     });
-  // Left out when the library has nothing alike, rather than an empty section.
-  if (sec.similar && similar?.length)
+  // Left out when the library has nothing alike, rather than an empty section, unless
+  // games from the store are wanted too.
+  const fromStore =
+    settings.storeGames && steamAppid
+      ? { appid, steamId: steamAppid, family: !!settings.familyGames }
+      : null;
+  if (sec.similar && similar && (similar.length || fromStore))
     sections.push({
       id: "similar",
-      title: t("store.sectionSimilar"),
-      subtitle: `${similar.length}`,
+      title: t(fromStore ? "sections.similar" : "store.sectionSimilar"),
+      subtitle: fromStore ? undefined : `${similar.length}`,
       defaultOpen: expanded.similar,
-      node: <SimilarSection matches={similar} />,
+      node: <SimilarSection matches={similar} store={fromStore} />,
     });
 
   const header = (

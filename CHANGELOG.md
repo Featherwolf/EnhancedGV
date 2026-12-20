@@ -2,14 +2,18 @@
 
 ## v0.22.0
 
-This release helps you pick something to play from the games you already own. Both
-new features are on from the start, and each can be turned off.
+This release helps you pick something to play from the games you already own. Similar
+games and the home screen suggestion are on from the start, and each can be turned off.
 
 - **Similar games in your library.** A new section on the game page shows games
   you own that are like this one, with the tags they share and how long you've
   played them. Press A to open one. It's worked out on your device from the
   store tags Steam already keeps for your library, so your library isn't sent
   anywhere.
+  - Matches come from the tags players give games on Steam, so a loosely related
+    game can turn up now and then. The tags they share are always shown.
+  - Turn on **Show games you don't own** in Quick Access and games from the Steam
+    store join the row, marked "Not owned". Closest matches come first either way.
   - To turn it off: Quick Access → EnhancedGV → **Choose and reorder sections** →
     set Similar games to Hidden.
 - **A suggestion on the home screen.** The home row starts with a well-reviewed
@@ -20,6 +24,10 @@ new features are on from the start, and each can be turned off.
   - It follows what you've played lately and what you've played most, taking
     turns between them, and gives a small push to games that are installed, Deck
     Verified, or in Steam's own Play Next list.
+  - Every third one is picked at random from the games you've had for 6 months or
+    more and never played: "Owned since March 2021, never played".
+  - With **Show games you don't own** on, every third one is from the Steam store.
+    Press A to see it there.
   - There's a new one each time Steam starts and every 6 hours, but never while
     you're using the home screen. Nothing repeats until everything that fits has
     had a turn, and a game you start playing makes way for the next.

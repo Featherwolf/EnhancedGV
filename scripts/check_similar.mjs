@@ -35,9 +35,13 @@ globalThis.__api = {
     return JSON.parse(files.get(user) ?? "{}");
   },
   setHomePick: async (user, state) => (files.set(user, JSON.stringify(state)), { ok: true }),
+  getStoreSimilar: async (appid) => shop(appid),
 };
+// What the store answers for a game, and which games it was asked about.
+let shop = () => ({ ok: false });
 compiled.set("api", "data:text/javascript," + encodeURIComponent(
-  "export const getHomePick = (u) => __api.getHomePick(u); export const setHomePick = (u, s) => __api.setHomePick(u, s);"));
+  "export const getHomePick = (u) => __api.getHomePick(u); export const setHomePick = (u, s) => __api.setHomePick(u, s); export const getStoreSimilar = (a) => __api.getStoreSimilar(a);"));
+const realTimeout = globalThis.setTimeout;
 const settle = () => new Promise((done) => setTimeout(done, 0));
 const core = await load("similarCore");
 const sec = await load("sections");
@@ -51,7 +55,7 @@ const check = (name, got, want = true) => {
 };
 
 const game = (id, name, tags, more = {}) => ({
-  id, name, tags, minutes: 0, lastPlayed: 0, reviewPct: 90, installed: false, deckVerified: false, suggestible: true, ...more,
+  id, name, tags, minutes: 0, lastPlayed: 0, added: 0, reviewPct: 90, installed: false, deckVerified: false, suggestible: true, ...more,
 });
 const ROGUE = [1, 2, 3, 4, 5, 6];
 const CITY = [20, 21, 22, 23, 24, 25];
@@ -74,6 +78,20 @@ console.log("Similar games");
   check("no tags, no guesses", core.similarGames(lib, [], { id: 9, name: "x" }), []);
   const many = Array.from({ length: 40 }, (_, i) => game(100 + i, `G${i} x${i}`, ROGUE));
   check("the row is capped", core.similarGames(many, ROGUE, { id: 1, name: "z" }).length, 12);
+}
+
+console.log("Games not owned");
+{
+  const sold = (id, tags, reviewPct = 90) => ({ id, name: `Sold ${id}`, tags, reviewPct, cover: "c", header: "h", hero: "b" });
+  const items = [sold(1, [1, 2, 30, 31, 3, 32]), sold(2, [1, 2, 3, 4, 5, 7]), sold(3, CITY), sold(4, ROGUE, 60)];
+  const out = core.similarInStore(items, ROGUE, { id: 9, name: "x" });
+  check("compared like the library's, with their own pictures", [out.map((m) => m.game.id), out[0].store],
+    [[4, 2, 1], { cover: "c", header: "h", hero: "b" }]);
+  const seed = game(10, "Hades II", ROGUE, { minutes: 600, lastPlayed: 1_999_900_000 });
+  const best = core.storePick(items, seed, 2_000_000_000);
+  check("suggested: the closest well-reviewed one, and what it is like",
+    [best.game.id, best.because.id, best.playing, !!best.store], [2, 10, true, true]);
+  check("nothing close enough, nothing suggested", core.storePick([sold(3, CITY)], seed, 2_000_000_000), null);
 }
 
 console.log("Same game under another name");
@@ -133,6 +151,20 @@ console.log("Home suggestion: whose turn");
   const one = [seed(1, 2, 400), like(1, 1)];
   check("a game finished long ago still counts", core.homePicks(one, NOW).length, 1);
   check("nothing played, nothing suggested", core.homePicks([like(1, 1)], NOW), []);
+}
+
+console.log("Home suggestion: games that have been waiting");
+{
+  const had = (n, days, more) => game(n, `Old ${n}`, [], { added: ago(days), ...more });
+  const ids = (...games) => core.waitingGames(games, NOW).map((w) => w.game.id);
+  check("in the library for 6 months, and no less", ids(had(1, 181), had(2, 179), had(3, 4000)), [1, 3]);
+  check("never played, not even under another edition",
+    ids(had(1, 400, { minutes: 1 }), had(2, 400, { lastPlayed: 5 }), had(3, 400, { name: "Hades Deluxe Edition" }),
+      game(9, "Hades", [], { minutes: 90 })), []);
+  check("well reviewed and not turned down in Steam",
+    ids(had(1, 400, { reviewPct: 60 }), had(2, 400, { suggestible: false })), []);
+  check("not when Steam doesn't say since when", ids(game(1, "No date", [])), []);
+  check("says since when", core.waitingGames([had(1, 400)], NOW)[0].since, ago(400));
 }
 
 console.log("Home suggestion: when it changes");
@@ -356,7 +388,6 @@ console.log("One suggestion to the next");
 
   // A save that never gets an answer must not hold up the ones after it.
   const realSave = globalThis.__api.setHomePick;
-  const realTimeout = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 10_000 ? 5 : ms, ...a);
   globalThis.__api.setHomePick = () => new Promise(() => {});
   pick.refreshPick(true);
@@ -397,6 +428,96 @@ console.log("One suggestion to the next");
 
   files.clear();
   check("with nothing saved it starts afresh", typeof (await restart()), "number");
+
+  // Both kinds: 12 like the one played, and 12 unlike anything that have been waiting.
+  overviews.clear();
+  put(game(10, "Hades II", ROGUE, { minutes: 600, lastPlayed: ago(3) }));
+  for (let i = 1; i <= 12; i++) {
+    put(game(100 + i, `Rogue ${i}`, [1, 2, 3, 4, 5, 60 + i]));
+    put(game(200 + i, `Town ${i}`, CITY));
+    overviews.get(200 + i).rt_purchased_time = ago(300 + i);
+  }
+  files.clear();
+  const order = [await restart()];
+  for (let i = 0; i < 23; i++) order.push(await restart());
+  const waited = order.map((n) => n > 200);
+  check("every third one has been waiting", waited.slice(0, 18).map((w, i) => w === (i % 3 === 2)).every(Boolean));
+  check("nothing repeats until both kinds have run out", new Set(order).size, 24);
+  check("picked at random, not in the library's order",
+    order.filter((n) => n > 200).join() !== [...order.filter((n) => n > 200)].sort().join());
+  files.clear();
+  await restart();
+  await restart();
+  const old = await restart();
+  const since = pick.currentPick().since;
+  pick = await load("homePick");
+  pick.applyHomePickSettings({ homePick: true });
+  await settle();
+  check("it stays, with its reason, when only the plugin reloads",
+    [id(), pick.currentPick().because, pick.currentPick().since], [old, null, since]);
+  // And with games from the store as well.
+  const sold = (i) => ({ id: 900 + i, name: `Sold ${i}`, tags: [1, 2, 3, 4, 5, 80 + i], reviewPct: 90, cover: "", header: "", hero: "" });
+  const askedFor = [];
+  shop = (appid) => (askedFor.push(appid), { ok: true, items: [{ ...sold(0), id: 101 }, ...Array.from({ length: 9 }, (_, i) => sold(i + 1))] });
+  const ALL = { homePick: true, storeGames: true };
+  const start = async () => {
+    await settle();
+    timeOrigin++;
+    pick = await load("homePick");
+    pick.applyHomePickSettings(ALL);
+    for (let i = 0; i < 6; i++) await settle();
+    return pick.currentPick();
+  };
+  files.clear();
+  const kinds = [];
+  const ids = [];
+  for (let i = 0; i < 9; i++) {
+    const p = await start();
+    kinds.push(p.because ? (p.store ? "store" : "own") : "waiting");
+    ids.push(p.game.id);
+  }
+  check("each kind gets its turn", kinds, Array(3).fill(["own", "store", "waiting"]).flat());
+  check("no repeats, and never one the user owns", [new Set(ids).size, ids.filter((_, i) => i % 3 === 1).every((n) => n > 900)], [9, true]);
+  check("asked about a game they play", new Set(askedFor), new Set([10]));
+  files.clear();
+  await start();
+  const bought = await start();
+  pick = await load("homePick");
+  pick.applyHomePickSettings(ALL);
+  for (let i = 0; i < 6; i++) await settle();
+  check("a store one stays too when the plugin reloads", [pick.currentPick().game.id, !!pick.currentPick().store], [bought.game.id, true]);
+  put(game(bought.game.id, "Bought", ROGUE));
+  pick.cyclePick(false);
+  for (let i = 0; i < 6; i++) await settle();
+  check("bought, it is a game of theirs", [pick.currentPick().game.id, !!pick.currentPick().store], [bought.game.id, false]);
+  overviews.delete(bought.game.id);
+  shop = () => new Promise((done) => realTimeout(() => done({ ok: true, items: [sold(9)] }), 30));
+  files.clear();
+  await start();
+  const before = pick.currentPick().game.id;
+  pick.refreshPick(true);
+  check("the one before stays up while the store is asked", pick.currentPick().game.id, before);
+  pick.applyHomePickSettings({ homePick: true });
+  const other = pick.currentPick().game.id;
+  await new Promise((done) => realTimeout(done, 60));
+  check("an answer that comes after it was turned off is dropped", [pick.currentPick().game.id, !!pick.currentPick().store], [other, false]);
+  shop = () => ({ ok: false });
+  files.clear();
+  await start();
+  check("no answer from the store: one of their own instead", (await start()).store === undefined);
+  files.clear();
+
+  pick = await load("homePick");
+  overviews.delete(10);
+  files.clear();
+  check("someone who has played nothing gets these", (await restart()) > 200);
+  overviews.get(201).BIsBorrowed = () => true;
+  for (let i = 2; i <= 12; i++) overviews.delete(200 + i);
+  files.clear();
+  check("but not for a game shared with them: that date is its owner's", (await restart()) ?? null, null);
+  pick.applyHomePickSettings({ homePick: true, familyGames: true });
+  await settle();
+  check("even with Steam Family games on", id() ?? null, null);
   Date.now = realNow;
 }
 

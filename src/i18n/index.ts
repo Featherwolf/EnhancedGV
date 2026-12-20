@@ -85,6 +85,11 @@ export function translate(key: TranslationKey, vars?: Record<string, string | nu
   );
 }
 
+/** A month and year in the interface's language: "March 2021". */
+export function monthYear(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString(currentLanguage, { month: "long", year: "numeric" });
+}
+
 /**
  * Subscribe to language changes (fired via LANGUAGE_UPDATED_EVENT, dispatched
  * after the user changes the Language setting).
