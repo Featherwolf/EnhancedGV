@@ -55,6 +55,13 @@ games and the home screen suggestion are on from the start, and each can be turn
     measures the page while Steam is still drawing it, which caused short freezes.
   - Game pages you've left no longer stay in memory.
   - The download is about a quarter of the size.
+- **Every connection checks the server's certificate.** Two rare paths used to skip
+  the check: **Test trailer connectivity** in Quick Access retried without it, and a
+  device where Python couldn't set up its default security would have loaded store
+  content unchecked. Neither sent your IGDB credentials or anything else private. A
+  failed check now shows as an error. DeckyHub listed this as "Skips HTTPS checks".
+- **Clearer text.** Menus, descriptions and error messages are shorter and use the same
+  name for the same thing. The Portuguese now uses Steam's own terms.
 - **Fixed:** rows of thumbnails, reviews and covers made Steam log an error each
   time a game page opened.
 - **Fixed:** an emulated game could show one of its DLC packs instead, when IGDB's
@@ -63,16 +70,6 @@ games and the home screen suggestion are on from the start, and each can be turn
   yourself stay as they are.
 - **Fixed:** after updating from Quick Access, the panel stayed on the old version
   and offered the same update again.
-
-## v0.21.2
-
-- **Every connection checks the server's certificate.** Two rare paths used
-  to skip the check: Test trailer connectivity in Quick Access retried a
-  failed check without it, and a device where Python couldn't set up its
-  default security would have loaded store content unchecked. Neither sent
-  your IGDB credentials or anything else private. A failed check now shows as
-  an error. Plugin audits flagged this code, and DeckyHub showed it as "Skips
-  HTTPS checks".
 
 ## v0.21.1
 
