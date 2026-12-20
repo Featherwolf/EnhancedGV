@@ -68,6 +68,8 @@ games and the home screen suggestion are on from the start, and each can be turn
   search left the game itself out (Super Smash Bros. Ultimate on the Switch). Games
   matched before are checked again the next time you open them. Matches you chose
   yourself stay as they are.
+- **Fixed:** updating the plugin could freeze Decky, and every plugin with it, until
+  Decky or the device was restarted.
 - **Fixed:** after updating from Quick Access, the panel stayed on the old version
   and offered the same update again.
 

@@ -121,6 +121,11 @@ jobs:
       - name: Check TLS certificates are always verified
         run: python3 scripts/check_tls_verified.py
 
+      # Told to stop at the wrong moment, the backend used to spin until Decky killed
+      # it, which during an update could leave Decky itself spinning until a restart.
+      - name: Check the backend quits when Decky says stop
+        run: python3 scripts/check_quits_when_told.py
+
       # A Deck is often shared. Section layout and the suggestion switches belong to
       # one Steam user, but live in the same settings.json as the device's settings
       # and the IGDB secret: nobody's may leak into, or overwrite, anyone else's.
