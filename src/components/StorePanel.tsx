@@ -22,6 +22,7 @@ import { DescriptionSection } from "./DescriptionSection";
 import { FeaturesSection } from "./FeaturesSection";
 import { ReviewsSection } from "./ReviewsSection";
 import { NewsSection } from "./NewsSection";
+import { limitsOf } from "../similarCore";
 import { SimilarSection } from "./SimilarSection";
 import { DeckCompatBadge, DeckCompatDetails, categoryLabel } from "./DeckCompatBadge";
 import { useTranslation } from "../i18n";
@@ -176,7 +177,8 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
   // Steam appid backing this panel (for the reviews chip-filter fetch only) — null
   // for a non-Steam provider, whose reviews section is {ok:false} and never fetches.
   const steamAppid = steamAppidOf(fetchRef);
-  const similar = useSimilar(appid, fetchRef, settings.sections.similar, !!settings.familyGames);
+  const limits = limitsOf(settings);
+  const similar = useSimilar(appid, fetchRef, settings.sections.similar, !!settings.familyGames, limits);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // True while the panel has no store content yet (resolving / loading /
@@ -221,7 +223,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       return;
     }
     if (resolved.status === "unmatched") {
-      setDiag({ panelState: "hidden", panelError: resolved.reason ?? "not identified" });
+      setDiag({ panelState: "hidden", panelError: resolved.reason ?? "game not identified" });
       return;
     }
     const hidden = !!(error || !data || !data.appdetails?.ok);
@@ -230,7 +232,7 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       panelError:
         error ??
         (data && !data.appdetails?.ok
-          ? (data.appdetails as { error?: string })?.error ?? "appdetails not ok"
+          ? (data.appdetails as { error?: string })?.error ?? "no store data"
           : null),
       dataOk: data
         ? {
@@ -397,14 +399,19 @@ export function StorePanel({ appid, slot = "primary", fallback }: Props) {
       defaultOpen: expanded.news,
       node: pending ? <SectionLoading lines={3} /> : failed ?? <NewsSection news={data.news} />,
     });
-  // Left out when the library has nothing alike, rather than an empty section.
-  if (sec.similar && similar?.length)
+  // Left out when the library has nothing alike, rather than an empty section, unless
+  // games from the store are wanted too.
+  const fromStore =
+    settings.storeGames && steamAppid
+      ? { appid, steamId: steamAppid, family: !!settings.familyGames, limits }
+      : null;
+  if (sec.similar && similar && (similar.length || fromStore))
     sections.push({
       id: "similar",
-      title: t("store.sectionSimilar"),
-      subtitle: `${similar.length}`,
+      title: t(fromStore ? "sections.similar" : "store.sectionSimilar"),
+      subtitle: fromStore ? undefined : `${similar.length}`,
       defaultOpen: expanded.similar,
-      node: <SimilarSection matches={similar} />,
+      node: <SimilarSection matches={similar} store={fromStore} />,
     });
 
   const header = (

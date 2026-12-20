@@ -15,6 +15,7 @@ export interface LibGame {
   tags: number[]; // store tag ids, strongest first
   minutes: number; // played, all time
   lastPlayed: number; // unix seconds, 0 = never
+  added: number; // to the library, unix seconds, 0 = Steam doesn't say
   reviewPct: number; // positive reviews, 0 = too few to say
   installed: boolean;
   deckVerified: boolean;
@@ -23,10 +24,18 @@ export interface LibGame {
   suggestible: boolean;
 }
 
+/** Pictures of a game that isn't in the library, where Steam has none to offer. */
+export interface StoreArt {
+  cover: string;
+  header: string;
+  hero: string;
+}
+
 export interface Match {
   game: LibGame;
   score: number; // 0..1
   shared: number[]; // shared tag ids, most telling first
+  store?: StoreArt; // the user doesn't own it
 }
 
 export interface Pick {
@@ -34,14 +43,36 @@ export interface Pick {
   score: number; // likeness to `because`, 0..1
   because: LibGame; // the played game it resembles most
   playing: boolean; // that one was played in the last two weeks
+  store?: StoreArt; // the user doesn't own it
 }
 
-const MIN_SIMILAR = 0.35;
+/** The other reason to suggest a game: it has been in the library a long time, unplayed. */
+export interface Waiting {
+  game: LibGame;
+  because: null;
+  since: number; // when it was added, unix seconds
+}
+export type Suggestion = Pick | Waiting;
+
+/** What a game must at least have to be suggested. Both are the user's to set. */
+export interface Limits {
+  match: number; // likeness, 0..1
+  reviews: number; // positive reviews, in percent
+}
+export const DEFAULT_LIMITS: Limits = { match: 0.5, reviews: 75 };
+export function limitsOf(s: { minMatch?: number; minReviews?: number }): Limits {
+  const percent = (v: unknown, or: number) =>
+    typeof v === "number" && v >= 0 && v <= 100 ? v : or;
+  return {
+    match: percent(s.minMatch, DEFAULT_LIMITS.match * 100) / 100,
+    reviews: percent(s.minReviews, DEFAULT_LIMITS.reviews),
+  };
+}
+
 const MAX_SIMILAR = 12;
-const MIN_PICK = 0.5;
-const MIN_PICK_REVIEWS = 75;
 const DAY = 86_400;
 const PLAYING_DAYS = 14;
+const WAITING_DAYS = 180;
 // The games suggestions follow: what was played lately and what was played most.
 const RECENT = { games: 10, days: 120, minutes: 30 };
 const MOST = { games: 6, minutes: 120 };
@@ -105,21 +136,97 @@ export function sameGame(a: string, b: string): boolean {
   return !!k && k === titleKey(b);
 }
 
-/** Library games most like one with `tags`, best first. `self` is left out. */
+/**
+ * Library games most like one with `tags`, best first: closest, or by `value`. `self`
+ * is left out.
+ */
 export function similarGames(
   library: LibGame[],
   tags: number[],
   self: { id: number; name: string },
+  limits = DEFAULT_LIMITS,
+  value: (game: LibGame, score: number) => number = (_, score) => score,
 ): Match[] {
   if (!tags.length) return [];
   const v = vector(tags);
   return library
     .filter((g) => g.id !== self.id && g.tags.length > 0 && !sameGame(g.name, self.name))
     .map((game) => ({ game, score: likeness(v, vectorOf(game)) }))
-    .filter((m) => m.score >= MIN_SIMILAR)
-    .sort((a, b) => b.score - a.score || b.game.reviewPct - a.game.reviewPct)
+    .filter((m) => m.score >= limits.match)
+    .map((m) => ({ ...m, value: value(m.game, m.score) }))
+    .sort((a, b) => b.value - a.value || b.game.reviewPct - a.game.reviewPct)
     .slice(0, MAX_SIMILAR)
-    .map((m) => ({ ...m, shared: sharedTags(v, vectorOf(m.game)) }));
+    .map(({ game, score }) => ({ game, score, shared: sharedTags(v, vectorOf(game)) }));
+}
+
+interface StoreItem extends StoreArt {
+  id: number;
+  name: string;
+  tags: number[];
+  reviewPct: number;
+  reviews: number;
+}
+
+// A review score that counts for less the fewer reviews there are: 100% of 12 is not
+// better than 96% of 20,000.
+const rating = ({ reviewPct, reviews }: StoreItem): number =>
+  reviewPct - (reviewPct - 50) * 2 ** -Math.log10(reviews + 1);
+
+/**
+ * Games from the store compared with one the way the library's are, best first: those
+ * that are both most like it and best reviewed.
+ */
+export function similarInStore(
+  items: StoreItem[],
+  tags: number[],
+  self: { id: number; name: string },
+  limits = DEFAULT_LIMITS,
+): Match[] {
+  const good = items.filter((g) => g.reviewPct >= limits.reviews);
+  const art = new Map(good.map(({ id, cover, header, hero }) => [id, { cover, header, hero }]));
+  const worth = new Map(good.map((g) => [g.id, rating(g)]));
+  const games = good.map(({ id, name, tags: own, reviewPct }) => ({
+    id, name, tags: own, reviewPct,
+    minutes: 0, lastPlayed: 0, added: 0, installed: false, deckVerified: false, suggestible: true,
+  }));
+  return similarGames(games, tags, self, limits, (g, score) => score * (worth.get(g.id) ?? 0)).map(
+    (m) => ({ ...m, store: art.get(m.game.id) }),
+  );
+}
+
+/** The best of them as a suggestion, and how good it is, to compare it with others'. */
+export function storePick(
+  items: StoreItem[],
+  seed: LibGame,
+  now: number,
+  limits = DEFAULT_LIMITS,
+): (Pick & { worth: number }) | null {
+  const best = similarInStore(items, seed.tags, seed, limits)[0];
+  const item = items.find((g) => g.id === best?.game.id);
+  if (!best || !item) return null;
+  const { game, score, store } = best;
+  const playing = now - seed.lastPlayed < PLAYING_DAYS * DAY;
+  return { game, score, store, because: seed, playing, worth: score * rating(item) };
+}
+
+// Well-reviewed games the user has never played, under this title or another edition's.
+function unplayed(library: LibGame[], limits: Limits): LibGame[] {
+  const played = new Set(
+    library.filter((g) => g.minutes > 0 || g.lastPlayed > 0).map((g) => titleKey(g.name)),
+  );
+  played.delete("");
+  return library.filter(
+    (g) =>
+      g.suggestible && !g.minutes && !g.lastPlayed && g.reviewPct >= limits.reviews &&
+      !played.has(titleKey(g.name)),
+  );
+}
+
+/** The ones that have been in the library for 6 months or more, in no order. */
+export function waitingGames(library: LibGame[], now: number, limits = DEFAULT_LIMITS): Waiting[] {
+  return unplayed(library, limits)
+    .filter((g) => g.added > 0 && now - g.added >= WAITING_DAYS * DAY)
+    .map((game) => ({ game, because: null, since: game.added }));
 }
 
 /**
@@ -165,18 +272,11 @@ export function homePicks(
   now: number,
   playNext: number[] = [],
   enough: (picks: Pick[]) => boolean = () => false,
+  limits = DEFAULT_LIMITS,
 ): Pick[] {
   const nextUp = new Set(playNext);
-  const played = new Set(
-    library.filter((g) => g.minutes > 0 || g.lastPlayed > 0).map((g) => titleKey(g.name)),
-  );
-  played.delete("");
-  let left = library
-    .filter(
-      (g) =>
-        g.suggestible && !g.minutes && !g.lastPlayed && g.tags.length > 0 &&
-        g.reviewPct >= MIN_PICK_REVIEWS && !played.has(titleKey(g.name)),
-    )
+  let left = unplayed(library, limits)
+    .filter((g) => g.tags.length > 0)
     .map((game) => ({ game, v: vectorOf(game) }));
 
   const turns = (seeds: LibGame[]): Pick[] => {
@@ -193,7 +293,7 @@ export function homePicks(
         top.sort((a, b) => b - a);
       }
       const score = top[0];
-      if (score < MIN_PICK) return true;
+      if (!score || score < limits.match) return true;
       const several = (top[0] + top[1] + top[2] + top[3]) / 4;
       best.picks.push({
         game,
@@ -227,9 +327,9 @@ export function homePicks(
  * The one to suggest next: the first not `shown` yet. When all have been, the one
  * shown longest ago (`shown` runs from oldest to newest).
  */
-export function nextPick(picks: Pick[], shown: number[]): Pick | null {
+export function nextPick<T extends Suggestion>(picks: T[], shown: number[]): T | null {
   const when = new Map(shown.map((id, i) => [id, i]));
-  let oldest: Pick | null = null;
+  let oldest: T | null = null;
   for (const p of picks) {
     const at = when.get(p.game.id);
     if (at === undefined) return p;

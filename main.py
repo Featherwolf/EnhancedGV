@@ -76,7 +76,9 @@ TTL = {"appdetails": 86400, "deck": 86400, "reviews": 3600, "reviews_sum": 3600,
        # refetched often.
        "switch_news": 86400,
        # A store page's tags, for Similar games on a non-Steam match.
-       "tags": 604800}
+       "tags": 604800,
+       # What the store lists as similar to a game ("Show games you don't own").
+       "store_similar": 604800}
 # Negative results (fetch failed / success=false) are cached only briefly so a
 # transient network/SSL failure doesn't linger after it's resolved.
 NEGATIVE_TTL = 120
@@ -103,7 +105,8 @@ DECK_LABELS = {0: "Unknown", 1: "Unsupported", 2: "Playable", 3: "Verified"}
 
 # Steam's own answer that an app has no store data (delisted, region-locked, a
 # tool). The one appdetails failure that a retry won't fix; see get_all.
-NO_STORE_PAGE = "no store data (success=false)"
+NO_STORE_PAGE = ("Steam shows no store page for this game. "
+                 "It may be delisted or not sold in your country.")
 
 # Deck report notes in plain words, keyed by the token Steam sends (minus the
 # leading "#" it added, which is why the old table never matched anything).
@@ -320,8 +323,8 @@ def _http_get_json(url: str, headers: dict = None) -> dict:
     if not raw.strip():
         # What throttling usually looks like: a 200 with nothing in it. Not a
         # moved endpoint, so don't let the message below say so.
-        raise ValueError(f"{urllib.parse.urlsplit(url).netloc} sent an empty reply "
-                         f"(often rate limiting)")
+        raise ValueError(f"{urllib.parse.urlsplit(url).netloc} sent an empty reply, "
+                         f"often a sign of too many requests")
     try:
         return json.loads(raw)
     except ValueError:
@@ -522,7 +525,8 @@ SECRET_KEY = "igdbClientSecret"   # never returned by get_settings
 
 # The settings that belong to a person rather than the device: one Deck often has
 # several Steam users. set_settings keeps these under "users", by account.
-USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames")
+USER_SETTINGS = ("sections", "expanded", "sectionOrder", "homePick", "familyGames", "storeGames",
+                 "minMatch", "minReviews")
 
 
 def _user_key(user) -> str:
@@ -531,16 +535,49 @@ def _user_key(user) -> str:
     return u if u.isascii() and u.isdigit() and len(u) <= 20 and int(u) else ""
 
 
+STORE_SIMILAR_MAX = 50   # games asked about per page, in one request
+STORE_ASSETS = "https://shared.fastly.steamstatic.com/store_item_assets/"
+
+
+def _normalize_store_similar(raw) -> dict:
+    """Games out now, from a GetItems reply, in the order they were asked for."""
+    items = []
+    for it in ((raw or {}).get("response") or {}).get("store_items") or []:
+        if not isinstance(it, dict) or it.get("success") != 1 or not it.get("visible"):
+            continue
+        name, tags = str(it.get("name") or "").strip(), it.get("tagids")
+        if it.get("type", 0) != 0 or not it.get("appid") or not name or not tags \
+                or (it.get("release") or {}).get("is_coming_soon"):
+            continue
+        assets = it.get("assets") or {}
+
+        def art(*names):
+            """The first of these pictures the game has, on Steam's CDN, or ""."""
+            path, file = assets.get("asset_url_format"), next((assets[n] for n in names if assets.get(n)), "")
+            return _steam_media_url(STORE_ASSETS + str(path).replace("${FILENAME}", str(file))) if path and file else ""
+
+        score = (it.get("reviews") or {}).get("summary_filtered") or {}
+        count = int(score.get("review_count") or 0)
+        items.append({"id": int(it["appid"]), "name": name, "tags": [int(t) for t in tags[:20]],
+                      "cover": art("library_capsule_2x", "library_capsule"), "header": art("header_2x", "header"),
+                      "hero": art("library_hero"), "reviews": count,
+                      # Below ten Steam gives no score either: too few to say.
+                      "reviewPct": int(score.get("percent_positive") or 0) if count >= 10 else 0})
+    return {"ok": True, "items": items} if items else {"ok": False, "error": "nothing similar out yet"}
+
+
 def _home_pick_state(raw) -> dict:
     """One user's suggestion state, holding nothing but whole numbers: the game
-    (`id`), when it came up (`at`) and in which run of Steam (`start`), then the
-    games already `shown`, oldest first, and those `hidden` for good."""
+    (`id`), when it came up (`at`) and in which run of Steam (`start`), when it was
+    added if that is why it was suggested (`since`), the played game a store one is
+    like (`from`), how many there have been (`turn`), then the games already `shown`, oldest first, and those `hidden` for
+    good."""
     raw = raw if isinstance(raw, dict) else {}
 
     def whole(v) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 53
 
-    out = {k: raw[k] for k in ("id", "at", "start") if whole(raw.get(k))}
+    out = {k: raw[k] for k in ("id", "at", "start", "since", "from", "turn") if whole(raw.get(k))}
     for k in ("shown", "hidden"):
         ids = raw.get(k)
         out[k] = [x for x in ids if whole(x)][-20000:] if isinstance(ids, list) else []
@@ -606,8 +643,8 @@ def _igdb_token_sync(client_id: str, client_secret: str) -> str:
 
     if not _ssl_verifies():
         raise RuntimeError(
-            "refusing to send IGDB credentials: TLS certificate verification is "
-            "unavailable on this device (no usable CA bundle)")
+            "IGDB credentials weren't sent: this device can't verify security "
+            "certificates (no usable CA bundle)")
 
     body = urllib.parse.urlencode({
         "client_id": client_id,
@@ -686,8 +723,8 @@ def _igdb_post_sync(endpoint: str, body: str, client_id: str, token: str):
     with an array). Apicalypse bodies are plain text, not JSON."""
     if not _ssl_verifies():
         raise RuntimeError(
-            "refusing to send IGDB credentials: TLS certificate verification is "
-            "unavailable on this device (no usable CA bundle)")
+            "IGDB credentials weren't sent: this device can't verify security "
+            "certificates (no usable CA bundle)")
 
     req = urllib.request.Request(
         f"{IGDB_API}/{endpoint}", data=body.encode("utf-8"), method="POST",
@@ -720,8 +757,8 @@ def _hasheous_proxy_get_sync(endpoint: str, params: dict, key: str):
     header to wherever Location points."""
     if not _ssl_verifies():
         raise RuntimeError(
-            "refusing to send the Hasheous app key: TLS certificate verification "
-            "is unavailable on this device (no usable CA bundle)")
+            "the Hasheous app key wasn't sent: this device can't verify security "
+            "certificates (no usable CA bundle)")
     url = f"{HASHEOUS_PROXY_IGDB}/{endpoint}?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={
         "User-Agent": USER_AGENT, "Accept": "application/json",
@@ -816,7 +853,7 @@ def _rec_to_result(rec: dict) -> dict:
             # record, so re-enabling restores it instantly.
             return {"ok": True, "store_appid": None, "matched": False,
                     "name": "", "year": "", "source": rec.get("source", "auto"),
-                    "reason": "non-Steam sources disabled"}
+                    "reason": "\"Look up emulated games\" is off"}
         return {"ok": True, "store_appid": None, "provider": prov,
                 "provider_id": rec.get("provider_id"), "platform": rec.get("platform", ""),
                 "name": rec.get("name", ""), "year": rec.get("year", ""),
@@ -1445,7 +1482,7 @@ def _prepare_release_sync(tag: str) -> dict:
     _clear_staged_releases()
     asset = _release_asset(_http_get_json(f"{RELEASES_API}/tags/{tag}"), tag)
     if asset is None:
-        return {"ok": False, "error": f"{tag} has no installable EnhancedGV.zip"}
+        return {"ok": False, "error": f"{tag} has no installable EnhancedGV.zip."}
     url, digest = asset
     data = _download_release(url)
     if hashlib.sha256(data).hexdigest() != digest:
@@ -2732,8 +2769,8 @@ class Plugin:
             # throttling; anything that is not a non-empty object lands here.
             if not isinstance(raw, dict) or not raw:
                 return {"ok": False,
-                        "error": "Steam sent an empty or unreadable reply "
-                                 "(often rate limiting); try again shortly"}
+                        "error": "Steam sent an empty or unreadable reply, often a sign "
+                                 "of too many requests. Try again in a minute."}
             env = _appdetails_envelope(raw, appid)
             if not isinstance(env, dict):
                 # Logged because nothing on screen shows what Steam actually sent.
@@ -2742,14 +2779,14 @@ class Plugin:
                 decky.logger.warning(
                     f"appdetails {appid}: no entry matched; reply keyed "
                     f"{[str(k)[:16] for k in list(raw)[:3]]}")
-                return {"ok": False, "error": "store returned no entry for this app"}
+                return {"ok": False, "error": "Steam sent no entry for this game"}
             # isinstance, not a key check: an envelope can carry success:true with
             # data null or [], and _normalize_appdetails raises on either. Only
             # say success=false when Steam actually did.
             if not env.get("success"):
                 return {"ok": False, "error": NO_STORE_PAGE}
             if not isinstance(env.get("data"), dict):
-                return {"ok": False, "error": "no store data"}
+                return {"ok": False, "error": "Steam sent no data for this game"}
             out = _normalize_appdetails(env["data"])
             out["ok"] = True
             return out
@@ -3008,6 +3045,47 @@ class Plugin:
 
         return await self._fetch("tags", str(appid), url, norm)
 
+    async def get_store_similar(self, appid: int, lang: str = "english", cc: str = "us"):
+        """The games Steam's store lists as similar to `appid`, with the name, tags
+        and cover the panel needs. Only asked for with "Show games you don't own"
+        on. The list is a web page with bare ids; what they are comes from the
+        same item service as get_store_tags, in one request for all of them."""
+        try:
+            appid = int(appid)
+        except Exception:
+            return {"ok": False, "error": "invalid appid"}
+        key = f"{appid}_{lang}_{cc}"
+        cached, fresh = _read_cache_entry("store_similar", key)
+        if cached is not None and fresh:
+            return cached
+        try:
+            page = await asyncio.get_running_loop().run_in_executor(
+                None, _http_get_text,
+                f"https://store.steampowered.com/recommended/morelike/app/{appid}/",
+                ("store.steampowered.com",))
+        except Exception as exc:
+            decky.logger.error(f"store_similar fetch failed for {appid}: {exc}")
+            if cached is not None:
+                return cached
+            res = {"ok": False, "error": str(exc)}
+            _write_negative("store_similar", key, res)
+            return res
+        # A bundle has several ids in one attribute; those aren't games to show.
+        ids = [int(i) for i in dict.fromkeys(re.findall(r'data-ds-appid="(\d{1,10})"', page))]
+        ids = [i for i in ids if i != appid][:STORE_SIMILAR_MAX]
+        if not ids:
+            res = {"ok": False, "error": "the store lists nothing similar"}
+            _write_negative("store_similar", key, res)
+            return res
+        url = ("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" +
+               urllib.parse.urlencode({"input_json": json.dumps({
+                   "ids": [{"appid": i} for i in ids],
+                   "context": {"language": lang, "country_code": str(cc).upper()},
+                   "data_request": {"include_tag_count": 20, "include_assets": True,
+                                    "include_reviews": True, "include_release": True},
+               })}))
+        return await self._fetch("store_similar", key, url, _normalize_store_similar)
+
     # --- aggregate: the frontend calls THIS -------------------------------- #
     async def get_all(self, appid: int, lang: str = "english", cc: str = "us"):
         try:
@@ -3032,7 +3110,7 @@ class Plugin:
             )
         except asyncio.TimeoutError:
             decky.logger.error(f"get_all({appid}) timed out at the backend")
-            return {"ok": False, "error": "backend fetch timed out (40s)"}
+            return {"ok": False, "error": "loading it took longer than 40 seconds"}
 
         def _coerce(section):
             if isinstance(section, BaseException):
@@ -3097,7 +3175,7 @@ class Plugin:
             return {"ok": True, "appid": int(appid),
                     "name": d.get("name", ""), "year": _year_from(d.get("release_date", ""))}
         err = d.get("error") if isinstance(d, dict) else None
-        return {"ok": False, "appid": int(appid), "error": err or "no store data"}
+        return {"ok": False, "appid": int(appid), "error": err or "Steam sent no data for this game"}
 
     # --- Hasheous (non-Steam / emulated metadata) -------------------------- #
     async def _hasheous_search(self, title: str, platform: str = "") -> list:
@@ -3514,9 +3592,9 @@ class Plugin:
             delta = await self._igdb_delta(gid)
             if not delta:
                 appdetails = {"ok": False, "error": (
-                    "no IGDB data for that id"
+                    "IGDB has no data for this game"
                     if _igdb_configured() or _hasheous_app_key()
-                    else "IGDB credentials not set")}
+                    else "it needs an IGDB account, and none is saved")}
             else:
                 # On the full contract, never a bare delta: the delta only
                 # carries the fields IGDB happened to have, and a missing
@@ -3543,7 +3621,7 @@ class Plugin:
 
         def norm(raw):
             if not isinstance(raw, dict) or not raw.get("name"):
-                return {"ok": False, "error": "no hasheous data"}
+                return {"ok": False, "error": "Hasheous has no data for this game"}
             return _normalize_hasheous(raw)
 
         appdetails = await self._fetch("hasheous", str(gid), url, norm)
@@ -3580,7 +3658,7 @@ class Plugin:
         def step(name, ok, detail=""):
             steps.append({"name": name, "ok": bool(ok), "detail": str(detail)[:200]})
 
-        step("Non-Steam sources enabled", _feature_non_steam(),
+        step("Look up emulated games", _feature_non_steam(),
              "on" if _feature_non_steam() else "turn it on above")
         creds = bool(client_id and client_secret)
         app_key = _hasheous_app_key()
@@ -3591,13 +3669,13 @@ class Plugin:
             step("IGDB access", True, "through EnhancedGV's Hasheous app"
                  + (", your IGDB account as fallback" if creds else ", no setup needed"))
         elif creds:
-            step("Credentials present", True, "client id + secret saved")
+            step("Credentials saved", True, "Client ID and Client Secret saved")
         else:
-            step("Credentials present", False,
+            step("Credentials saved", False,
                  "missing " + (" and ".join(
                      ([] if client_id else ["Client ID"])
                      + ([] if client_secret else ["Client Secret"]))))
-            return {"ok": False, "steps": steps, "error": "no IGDB credentials"}
+            return {"ok": False, "steps": steps, "error": "No IGDB account is saved."}
 
         token = ""
         if creds:
@@ -3608,7 +3686,7 @@ class Plugin:
             except urllib.error.HTTPError as exc:
                 detail = f"HTTP {exc.code}"
                 if exc.code in (400, 401, 403):
-                    detail += " — Twitch rejected the client id/secret pair"
+                    detail += ": Twitch rejected the Client ID or Client Secret"
                 step(name, False, detail)
                 if own:
                     return {"ok": False, "steps": steps, "error": detail}
@@ -3637,32 +3715,32 @@ class Plugin:
                     "hasheous", str(rec["provider_id"]),
                     f"{HASHEOUS_BASE}/DataObjects/Game/{int(rec['provider_id'])}",
                     lambda r: _normalize_hasheous(r) if isinstance(r, dict) and r.get("name")
-                    else {"ok": False, "error": "no hasheous data"})
+                    else {"ok": False, "error": "Hasheous has no data for this game"})
                 igdb_id = int((raw or {}).get("igdb_id") or 0)
                 label = (raw or {}).get("name") or ""
             except Exception as exc:
                 step("Look up this game on Hasheous", False, str(exc))
         if igdb_id:
-            step("This game maps to IGDB", True, f"{label} -> IGDB {igdb_id}")
+            step("This game is linked to IGDB", True, f"{label}, IGDB ID {igdb_id}")
         else:
             igdb_id, label = 1103, "Super Metroid (fallback probe)"
-            step("This game maps to IGDB", False,
-                 "no IGDB mapping for this game; testing against a known title")
+            step("This game is linked to IGDB", False,
+                 "no link for this game, so a known one is tested")
 
         try:
             game = (await self._igdb_game(igdb_id, client_id, token) if own
                     else await self._hasheous_igdb_game(igdb_id, app_key))
             step("IGDB game fetched", isinstance(game, dict),
                  _igdb_pick(game, "name") if isinstance(game, dict)
-                 else "no game returned for that id")
+                 else "IGDB returned no game for that ID")
         except urllib.error.HTTPError as exc:
             detail = f"HTTP {exc.code}"
             if exc.code in (401, 403):
-                detail += (" — IGDB rejected the token or client id" if own
-                           else " — Hasheous rejected EnhancedGV's app key")
+                detail += (": IGDB rejected the access token or Client ID" if own
+                           else ": Hasheous rejected EnhancedGV's app key")
             elif exc.code == 429:
-                detail += (" — over the 4 requests/second limit" if own
-                           else " — Hasheous is rate limiting; try again shortly")
+                detail += (": more than 4 requests per second" if own
+                           else ": too many requests to Hasheous. Try again in a minute.")
             step("IGDB game fetched", False, detail)
             return {"ok": False, "steps": steps, "error": detail}
         except Exception as exc:
@@ -3675,7 +3753,7 @@ class Plugin:
         if shots:
             sample = _igdb_img(_igdb_pick(shots[0], "image_id"), IGDB_SIZE_THUMB)
             step("Image address resolved", bool(sample),
-                 sample or "no image_id on the expanded screenshot")
+                 sample or "the screenshot has no image ID")
         return {"ok": True, "steps": steps, "igdb_id": igdb_id,
                 "name": label, "sample_image": sample}
 
@@ -3916,7 +3994,7 @@ class Plugin:
                                 del cur[str(game_appid)]
                                 _write_matches(cur)
                     return {"ok": True, "store_appid": None, "matched": False,
-                            "name": "", "year": "", "reason": "no store match for title"}
+                            "name": "", "year": "", "reason": "no store page found for this title"}
                 store_appid = int(best["appid"])
         else:
             store_appid = game_appid
@@ -3961,7 +4039,7 @@ class Plugin:
         provider, ref = _parse_ref(id_or_url)
         if provider is None:
             return {"ok": False,
-                    "error": "Enter a Steam app ID or URL, or igdb:<id> / hasheous:<id>."}
+                    "error": "Enter a Steam app ID or store link, or igdb:ID / hasheous:ID."}
 
         if provider == "steam":
             ny = await self._name_year(ref, lang, cc)
@@ -3972,21 +4050,21 @@ class Plugin:
                     "name": ny["name"], "year": ny["year"]}
 
         if not _feature_non_steam():
-            return {"ok": False, "error": "Turn on Non-Steam games first."}
+            return {"ok": False, "error": "Turn on \"Look up emulated games\" first."}
 
         if provider == "igdb":
             if not ref:                       # an igdb.com/games/<slug> link
                 found = await self._igdb_resolve(_igdb_slug(id_or_url))
                 if not found.get("ok"):
-                    return {"ok": False, "error": "No IGDB game for that link."}
+                    return {"ok": False, "error": "IGDB has no game for that link."}
                 return {"ok": True, "provider": "igdb", "appid": found["id"],
                         "name": found.get("name", ""), "year": found.get("year", ""),
                         "platform": found.get("platform", "")}
             if not (_igdb_configured() or _hasheous_app_key()):
-                return {"ok": False, "error": "IGDB credentials not set."}
+                return {"ok": False, "error": "This needs an IGDB account. Add yours under Non-Steam games."}
             name = (await self._igdb_delta(int(ref))).get("name")
             if not name:
-                return {"ok": False, "error": "No IGDB game with that id."}
+                return {"ok": False, "error": "IGDB has no game with that ID."}
             return {"ok": True, "provider": "igdb", "appid": int(ref),
                     "name": str(name), "year": ""}
 
@@ -3995,9 +4073,9 @@ class Plugin:
             "hasheous", str(int(ref)),
             f"{HASHEOUS_BASE}/DataObjects/Game/{int(ref)}",
             lambda r: _normalize_hasheous(r) if isinstance(r, dict) and r.get("name")
-            else {"ok": False, "error": "no hasheous data"})
+            else {"ok": False, "error": "Hasheous has no data for this game"})
         if not isinstance(raw, dict) or not raw.get("name"):
-            return {"ok": False, "error": "No Hasheous game with that id."}
+            return {"ok": False, "error": "Hasheous has no game with that ID."}
         return {"ok": True, "provider": "hasheous", "appid": int(ref),
                 "name": raw.get("name", ""), "year": raw.get("year", "")}
 
@@ -4108,6 +4186,13 @@ class Plugin:
             "homePick": True,
             # Count Steam Family games as the user's library. Opt-in.
             "familyGames": False,
+            # Similar games and the suggestion also use games from the store. Opt-in: it asks the
+            # store for more, and not everyone wants to be shown things to buy.
+            "storeGames": False,
+            # What a game must at least have to be suggested, in percent: likeness
+            # to the game it is suggested for, and positive reviews.
+            "minMatch": 50,
+            "minReviews": 75,
             # "auto" -> the frontend resolves it to the Steam client language /
             # region at fetch time (resolveLanguage/resolveCountry in lang.ts).
             # An explicit language name here would be a manual override.
@@ -4365,7 +4450,7 @@ class Plugin:
             return {"ok": False, "error": "no trailers for this game"}
         sources = (movies[0].get("sources") or [])[:4]
         if not sources:
-            return {"ok": False, "error": "no source candidates"}
+            return {"ok": False, "error": "this trailer has no playable source"}
 
         def probe(url: str) -> dict:
             # Candidates come from appdetails, i.e. from the network. Without a
@@ -4542,7 +4627,7 @@ class Plugin:
         version = tag[1:]
         if self._ver_tuple(version) < self._ver_tuple(RELEASE_MIN_INSTALLABLE):
             return {"ok": False, "error": f"Versions before {RELEASE_MIN_INSTALLABLE} "
-                                          "no longer work with Steam's store."}
+                                          "no longer work with the Steam store."}
         try:
             loop = asyncio.get_running_loop()
             res = await loop.run_in_executor(None, _prepare_release_sync, tag)
@@ -4550,7 +4635,8 @@ class Plugin:
             decky.logger.error(f"prepare_update {tag}: HTTP {exc.code}")
             if exc.code == 404:
                 return {"ok": False, "error": f"{tag} isn't a published release."}
-            return {"ok": False, "error": f"GitHub answered HTTP {exc.code}; try again shortly."}
+            return {"ok": False, "error": f"GitHub answered with an error (HTTP {exc.code}). "
+                                          "Try again in a minute."}
         except Exception as exc:
             decky.logger.error(f"prepare_update {tag} failed: {exc}")
             return {"ok": False, "error": f"Couldn't download {tag}: {exc}"}

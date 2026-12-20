@@ -61,6 +61,7 @@ check("settings from before 0.22.0 are everyone's starting point",
           for u in (ANA, BEN, "")))
 check("the home suggestion starts on for everyone", all(get(u)["homePick"] for u in (ANA, BEN, "")))
 check("Steam Family games start out", not any(get(u)["familyGames"] for u in (ANA, BEN)))
+check("and so do games from the store", not any(get(u)["storeGames"] for u in (ANA, BEN, "")))
 
 save(ANA, homePick=False, familyGames=True, sectionOrder=["news", "media"],
      sections={**get(ANA)["sections"], "news": True, "deck": False})
@@ -76,6 +77,10 @@ check("saving as one user leaves the other's alone", get(ANA) == ana)
 check("both are kept apart", get(BEN)["sectionOrder"] == ["similar"] and get(BEN)["sections"]["media"] is False)
 check("a new user still starts from the device's layout", get("76561198000000003")["sections"]["news"] is False)
 
+save(BEN, storeGames=True)
+check("games from the store are each user's own choice", get(BEN)["storeGames"] and not get(ANA)["storeGames"])
+save(BEN, minMatch=70, minReviews=0)
+check("and so are the limits", [(get(u)["minMatch"], get(u)["minReviews"]) for u in (ANA, BEN)] == [(50, 75), (70, 0)])
 save(BEN, beta=False, uiLanguage="pt-BR")
 check("device settings reach everyone", get(ANA)["beta"] is False and get(ANA)["uiLanguage"] == "pt-BR")
 
@@ -102,7 +107,7 @@ picks = lambda user: asyncio.run(P.get_home_pick(user))
 pick = lambda user, state: asyncio.run(P.set_home_pick(user, state))
 EMPTY = {"shown": [], "hidden": []}
 check("nothing suggested yet", picks(ANA) == EMPTY)
-state = {"id": 5, "at": 1766160000000, "start": 1766150000000, "shown": [3, 4, 5], "hidden": [9]}
+state = {"id": 5, "at": 1766160000000, "start": 1766150000000, "since": 1600000000, "from": 8, "turn": 3, "shown": [3, 4, 5], "hidden": [9]}
 check("what was suggested is kept as saved", pick(ANA, state)["ok"] and picks(ANA) == state, picks(ANA))
 pick(BEN, {"id": 7, "shown": [7]})
 check("per user", picks(ANA) == state and picks(BEN) == {"id": 7, "shown": [7], "hidden": []}, picks(BEN))

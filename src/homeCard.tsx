@@ -18,10 +18,12 @@ import {
   cloneElement, Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState,
 } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { Focusable } from "@decky/ui";
 import { currentPick, cyclePick, homePickOn, onPickChange } from "./homePick";
 import { rowWithPick } from "./similarCore";
-import type { Pick } from "./similarCore";
-import { useTranslation } from "./i18n";
+import type { Pick, Suggestion } from "./similarCore";
+import { monthYear, useTranslation } from "./i18n";
+import { openStorePage } from "./nav";
 
 type AnyObj = any;
 
@@ -43,10 +45,12 @@ const isRow = (p: AnyObj): boolean =>
 const isBackdrop = (p: AnyObj): boolean => Array.isArray(p?.games) && "refOnItemFocus" in p;
 
 // Titles without their trademark signs, which only take room here.
-const why = (t: ReturnType<typeof useTranslation>["t"], pick: Pick): string =>
-  t(pick.playing ? "home.becausePlaying" : "home.because", {
-    name: pick.because.name.replace(/[™®©]/g, ""),
-  });
+const why = (t: ReturnType<typeof useTranslation>["t"], pick: Suggestion): string =>
+  pick.because
+    ? t(pick.playing ? "home.becausePlaying" : "home.because", {
+        name: pick.because.name.replace(/[™®©]/g, ""),
+      })
+    : t("home.waiting", { since: monthYear(pick.since) });
 
 // How far down its slot the suggestion's art starts: 0 as Steam draws it, but a CSS
 // Loader theme can put the title above the art (Art Hero does). Steam's card comes
@@ -145,6 +149,149 @@ function Reason() {
   );
 }
 
+const inStore = (pick: Suggestion | null): pick is Pick => !!(pick?.because && pick.store);
+
+// What the cards beside ours are built of, read off the page: with the same classes,
+// Steam's styles and any theme's treat ours alike.
+interface Look {
+  card?: string;
+  artHeight?: string;
+  label?: string;
+  labelBox?: string;
+  message?: string;
+  name?: string;
+  status?: string;
+}
+function lookNearby(ours: HTMLElement): Look {
+  const item = ours.closest("[data-id]");
+  for (const other of Array.from(item?.parentElement?.children ?? [])) {
+    if (other === item) continue;
+    const card = other.firstElementChild?.lastElementChild;
+    const label = card?.lastElementChild;
+    const message = label?.firstElementChild?.firstElementChild;
+    if (!card || !message?.firstElementChild) continue;
+    return {
+      card: card.className.replace(/\bgpfocus\w*/g, ""),
+      artHeight: (card.firstElementChild as HTMLElement | null)?.style.height,
+      label: label?.className,
+      labelBox: label?.firstElementChild?.className,
+      message: message.className,
+      name: message.firstElementChild.className,
+      status: message.lastElementChild?.className,
+    };
+  }
+  return {};
+}
+
+// The card of a game the user doesn't own. Steam draws cards from the library, so for
+// this one it leaves the slot empty but for our label; the card goes there too.
+function StoreCard({ pick, wide }: { pick: Pick; wide: boolean }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [look, setLook] = useState<Look>({});
+  const [at, setAt] = useState(0);
+  useLayoutEffect(() => {
+    if (ref.current) setLook(lookNearby(ref.current));
+  }, [wide]);
+  const { cover = "", header = "" } = pick.store ?? {};
+  const src = (wide ? [header, cover] : [cover, header]).filter(Boolean)[at];
+  return (
+    // Two, as in Steam's: the outer one is styled while focus is inside it, and the
+    // inner one is what takes it, so that Steam's frame goes around the art.
+    <Focusable
+      ref={ref}
+      data-enhancedgv="home-store-card"
+      className={look.card}
+      // Steam's card has a 12px gap on its right.
+      style={{ width: "calc(100% - 12px)", height: "100%", position: look.card ? undefined : "relative" }}
+    >
+      <Focusable
+        onActivate={() => openStorePage(pick.game.id)}
+        onOKActionDescription={t("home.openStore")}
+        style={{ height: look.artHeight || "calc(100% - 52px)", background: "#16202d" }}
+      >
+        {src ? (
+          <img
+            src={src}
+            alt=""
+            onError={() => setAt(at + 1)}
+            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+          />
+        ) : (
+          <div style={{ padding: 16, fontSize: 18, fontWeight: 700 }}>{pick.game.name}</div>
+        )}
+      </Focusable>
+      <div className={look.label}>
+        <div className={look.labelBox}>
+          <div className={look.message}>
+            <div className={look.name}>{pick.game.name}</div>
+            <div className={look.status}>{t("similar.notOwned")}</div>
+          </div>
+        </div>
+      </div>
+    </Focusable>
+  );
+}
+
+// The same for the picture behind the row: laid over Steam's, built of the same classes.
+function StoreBackdrop({ hero }: { hero: string }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [look, setLook] = useState<string[]>([]);
+  useLayoutEffect(() => {
+    const steams = ref.current?.previousElementSibling;
+    const holder = steams?.firstElementChild?.firstElementChild;
+    const parts = [steams, holder?.parentElement, holder, holder?.querySelector("img")];
+    setLook(parts.map((e) => e?.className ?? ""));
+  }, []);
+  return (
+    <div ref={ref} data-enhancedgv="home-store-backdrop" className={look[0]}>
+      {look[3] && hero && (
+        <div className={look[1]}>
+          <div className={look[2]}>
+            <img className={look[3]} src={hero} alt="" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Steam's backdrop. It shows the focused game, which it looks up in the library, so it
+// isn't told about one that isn't there.
+function WithBackdrop({ el }: { el: ReactElement<AnyObj> }) {
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    const off = onPickChange(redraw);
+    focusListeners.add(redraw);
+    return () => {
+      off();
+      focusListeners.delete(redraw);
+    };
+  }, []);
+  const steams = useRef<((appid: number) => void) | undefined>(undefined);
+  const outer = el.props.refOnItemFocus;
+  useEffect(() => {
+    if (!outer) return;
+    outer.current = (appid: number) => {
+      const now = currentPick();
+      if (!(inStore(now) && now.game.id === appid)) steams.current?.(appid);
+    };
+  }, [outer]);
+  const pick = currentPick();
+  const id = pick?.game.id;
+  const sold = inStore(pick);
+  const games = useMemo(
+    () => (id && !sold ? rowWithPick(el.props.games, id) : el.props.games),
+    [el.props.games, id, sold],
+  );
+  return (
+    <>
+      {cloneElement(el, { games, refOnItemFocus: steams })}
+      {inStore(pick) && focused === id && <StoreBackdrop key={id} hero={pick.store?.hero ?? ""} />}
+    </>
+  );
+}
+
 // Should anything of ours fail while it renders, Steam's own element takes its place.
 class Fence extends Component<{ el: ReactElement; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -159,8 +306,8 @@ class Fence extends Component<{ el: ReactElement; children: ReactNode }, { faile
   }
 }
 
-// Steam's element `el` (the row, or the backdrop behind it), with the pick first.
-function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
+// Steam's element `el`, the row, with the pick first.
+function WithPick({ el }: { el: ReactElement<AnyObj> }) {
   const { t } = useTranslation();
   const [, redraw] = useReducer((x: number) => x + 1, 0);
   // Home is opening: if it's time for another suggestion, have it before drawing.
@@ -184,25 +331,39 @@ function WithPick({ el, row }: { el: ReactElement<AnyObj>; row: boolean }) {
   useEffect(() => {
     const was = before.current;
     before.current = id;
-    if (row && id && was && was !== id && focused === was) onItemFocus(id);
-  }, [id, row, onItemFocus]);
+    if (id && was && was !== id && focused === was) onItemFocus(id);
+  }, [id, onItemFocus]);
   const games = useMemo(
     () => (id ? rowWithPick(el.props.games, id) : el.props.games),
     [el.props.games, id],
   );
-  const props = row ? { ...el.props, games, onItemFocus } : { ...el.props, games };
+  const props = { ...el.props, games, onItemFocus };
   const Type = el.type as AnyObj;
   // The row's component only passes its props on to Steam's carousel, which has
   // the label slot. Called in place to reach that; anything else is left as is.
-  if (!row || typeof Type !== "function" || Type.prototype?.isReactComponent) {
-    return cloneElement(el, props);
+  if (typeof Type !== "function" || Type.prototype?.isReactComponent) {
+    // No label slot, so nowhere to draw a game Steam can't.
+    return inStore(pick) ? cloneElement(el, { onItemFocus }) : cloneElement(el, props);
   }
   const carousel = Type(props);
-  if (!pick || !carousel?.props || carousel.props.fnGetLabel) return carousel;
+  if (!pick || !carousel?.props || carousel.props.fnGetLabel) {
+    return inStore(pick) && carousel?.props?.games ? cloneElement(carousel, { games: el.props.games }) : carousel;
+  }
   const spoken = why(t, pick);
+  const wide = games[0] === id && !!el.props.showFeaturedItem;
+  const label = inStore(pick) ? (
+    <>
+      <Reason />
+      <StoreCard key={id} pick={pick} wide={wide} />
+    </>
+  ) : (
+    <Reason />
+  );
   return cloneElement(carousel, {
     fnGetLabel: (appid: number) =>
-      appid === id ? { label: <Reason />, strLabelText: spoken } : { label: undefined, strLabelText: "" },
+      appid === id
+        ? { label, strLabelText: inStore(pick) ? `${pick.game.name}. ${spoken}` : spoken }
+        : { label: undefined, strLabelText: "" },
   });
 }
 
@@ -235,8 +396,8 @@ function adopt(el: AnyObj, depth = 0): AnyObj {
   const fenced = (key: string, ours: ReactElement) => (
     <Fence key={key} el={el}>{ours}</Fence>
   );
-  if (isRow(el.props)) return fenced("enhancedgv-row", <WithPick el={el} row />);
-  if (isBackdrop(el.props)) return fenced("enhancedgv-backdrop", <WithPick el={el} row={false} />);
+  if (isRow(el.props)) return fenced("enhancedgv-row", <WithPick el={el} />);
+  if (isBackdrop(el.props)) return fenced("enhancedgv-backdrop", <WithBackdrop el={el} />);
   const kids = el.props.children;
   const before = Array.isArray(kids) ? kids : [kids];
   const hasRow = before.some((k: AnyObj) => isRow(k?.props));

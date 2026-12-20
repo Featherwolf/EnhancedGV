@@ -12,7 +12,7 @@
       "reviews",
       "discovery"
     ],
-    "description": "Find your next game in the library you already own. Suggests a game you've never played on the home screen, shows similar games you own, and puts trailers, screenshots, descriptions and reviews from the Steam store on each game's library page.",
+    "description": "Find your next game in the library you already own. The home screen suggests a game you've never played. Each game's library page shows similar games you own, plus trailers, screenshots, the description and reviews from the Steam store.",
     "image": "https://raw.githubusercontent.com/Featherwolf/EnhancedGV/main/screenshots/01-game-detail-summary.jpg"
   }
 }

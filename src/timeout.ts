@@ -16,7 +16,7 @@ export function withTimeout<T>(p: Promise<T>, what: string, ms = CALL_TIMEOUT_MS
       timer = setTimeout(
         () =>
           reject(
-            new Error(`${what} timed out after ${ms / 1000}s — plugin backend not responding (Decky may have failed to start it; try a full Steam restart or reinstall)`)
+            new Error(`EnhancedGV didn't answer within ${ms / 1000} seconds (${what}). Restart Steam. If that doesn't help, reinstall the plugin.`)
           ),
         ms
       );

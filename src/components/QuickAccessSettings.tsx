@@ -33,6 +33,7 @@ import type { UpdateInfo } from "../types";
 import { getGameIdentity } from "../identity";
 import { providerLabel } from "../providers";
 import { PatchNotesModal } from "./PatchNotesModal";
+import { SuggestionsModal, suggestionSummary } from "./SuggestionsModal";
 import { VersionPickerModal } from "./VersionPickerModal";
 import { SectionsModal, sectionSummary } from "./SectionsModal";
 import {
@@ -41,7 +42,6 @@ import {
   hidePick,
   onPickChange,
   refreshPick,
-  unhidePicks,
 } from "../homePick";
 import { canInstallInPlace, installRelease } from "../updater";
 import { onMatchChanged, emitMatchChanged } from "../matches";
@@ -59,7 +59,7 @@ import {
 import type { DiagState } from "../diag";
 import { DEFAULT_EXPANDED } from "../types";
 import type { PluginSettings } from "../types";
-import { useTranslation, LANGUAGE_UPDATED_EVENT } from "../i18n";
+import { monthYear, useTranslation, LANGUAGE_UPDATED_EVENT } from "../i18n";
 import type { TranslationKey, LanguagePreference } from "../i18n";
 
 const DEFAULTS: PluginSettings = {
@@ -133,7 +133,8 @@ function Hint({ children, color }: { children: ReactNode; color?: string }) {
   );
 }
 
-// The home screen suggestion, and whose games count as the library.
+// The home screen suggestion. What may be suggested, there and in Similar games, has a
+// dialog of its own (SuggestionsModal), like the sections of the game page.
 function Suggestions({
   settings,
   persist,
@@ -166,12 +167,17 @@ function Suggestions({
       {!!settings.homePick && (
         <PanelSectionRow>
           <Hint>
-            {pick
-              ? t(pick.playing ? "settings.homePickNowPlaying" : "settings.homePickNow", {
-                  name: pick.game.name,
-                  because: pick.because.name,
-                })
-              : t("settings.homePickNone")}
+            {!pick
+              ? t("settings.homePickNone")
+              : !pick.because
+                ? t("settings.homePickNowWaiting", {
+                    name: pick.game.name,
+                    since: monthYear(pick.since),
+                  })
+                : t(pick.playing ? "settings.homePickNowPlaying" : "settings.homePickNow", {
+                    name: pick.game.name,
+                    because: pick.because.name,
+                  }) + (pick.store ? ` · ${t("similar.notOwned")}` : "")}
           </Hint>
         </PanelSectionRow>
       )}
@@ -189,20 +195,18 @@ function Suggestions({
           </PanelSectionRow>
         </>
       )}
-      {!!settings.homePick && hidden > 0 && (
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={unhidePicks}>
-            {t("settings.homePickUnhide", { count: hidden })}
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
       <PanelSectionRow>
-        <ToggleField
-          label={t("settings.familyGames")}
-          description={t("settings.familyGamesDesc")}
-          checked={!!settings.familyGames}
-          onChange={(v: boolean) => void persist({ ...settings, familyGames: v })}
-        />
+        <Hint>{suggestionSummary(settings, hidden, t)}</Hint>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          onClick={() =>
+            showModal(<SuggestionsModal initial={settings} onSave={(next) => void persist(next)} />)
+          }
+        >
+          {t("suggestions.choose")}
+        </ButtonItem>
       </PanelSectionRow>
     </PanelSection>
   );
@@ -228,7 +232,7 @@ const CODEC_SUPPORT: string = (() => {
 function describeFetch(): string {
   const f = getFetchInfo();
   if (f.startedAt && !f.settledAt) {
-    return `${f.note} — ${Math.round((Date.now() - f.startedAt) / 1000)}s`;
+    return `${f.note} · ${Math.round((Date.now() - f.startedAt) / 1000)}s`;
   }
   if (f.settledAt) {
     const took = f.startedAt ? ` in ${Math.round((f.settledAt - f.startedAt) / 1000)}s` : "";
@@ -594,7 +598,7 @@ export function QuickAccessSettings() {
   const [storeRenders, setStoreRenders] = useState<number>(getStoreRenders());
   // Live backend health probe: a dead/stale Python backend makes callables hang
   // forever (panel stuck on "loading" with no error), so surface it directly.
-  const [backend, setBackend] = useState<string>("checking…");
+  const [backend, setBackend] = useState<string>("Checking…");
   const [fetch, setFetch] = useState<string>(describeFetch());
   const [probes, setProbes] = useState(getProbeCounters());
   const [videoNote, setVideoNoteState] = useState(getVideoNote());
@@ -850,18 +854,6 @@ export function QuickAccessSettings() {
         />
       )}
 
-      <PanelSection title={t("settings.language")}>
-        <PanelSectionRow>
-          <DropdownItem
-            label={t("settings.language")}
-            description={t("settings.languageDesc")}
-            rgOptions={languageChoices(t).map((c) => ({ data: c.pref, label: c.label }))}
-            selectedOption={settings.uiLanguage ?? "auto"}
-            onChange={(data) => void persist({ ...settings, uiLanguage: data.data as LanguagePreference })}
-          />
-        </PanelSectionRow>
-      </PanelSection>
-
       <PanelSection title={t("settings.gamePage")}>
         <PanelSectionRow>
           <Hint>{sectionSummary(settings, t)}</Hint>
@@ -890,6 +882,18 @@ export function QuickAccessSettings() {
           />
         </PanelSectionRow>
         {!!settings.nonSteamSources && <NonSteamArtwork />}
+      </PanelSection>
+
+      <PanelSection title={t("settings.language")}>
+        <PanelSectionRow>
+          <DropdownItem
+            label={t("settings.language")}
+            description={t("settings.languageDesc")}
+            rgOptions={languageChoices(t).map((c) => ({ data: c.pref, label: c.label }))}
+            selectedOption={settings.uiLanguage ?? "auto"}
+            onChange={(data) => void persist({ ...settings, uiLanguage: data.data as LanguagePreference })}
+          />
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title={t("settings.updates")}>
